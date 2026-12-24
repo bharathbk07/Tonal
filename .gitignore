@@ -19,3 +19,13 @@ keystore.properties
 .env.*
 /secrets/
 .DS_Store
+
+# macOS build and private artifacts
+*.app/
+*.dmg
+*.pkg
+*.xcuserstate
+**/xcuserdata/
+macos/backup-*/
+macos/*-public-source.zip
+macos/*-private*

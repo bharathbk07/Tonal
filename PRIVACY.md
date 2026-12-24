@@ -1,9 +1,17 @@
 # Privacy policy
 
-Tonal is an offline Android hardware-control application. The manifest requests USB host support but declares no internet, recording, location, account or analytics permission. The app has no telemetry, cloud sync or advertising integrations.
+Tonal processes and stores settings locally, with no accounts, analytics, advertising, cloud sync or backend integrations.
 
-The app may read USB identity (including serial when available), firmware, gain, control flags and PEQ register values after Android grants access. These are used for compatibility checks and safe write verification. Original/pending backups, remembered verification state, settings and saved profiles are kept in local application preferences. Android backup is disabled in the manifest. Exports and copies are initiated by the user and may become visible to the system clipboard or other chosen apps; do not publicly share device identifiers or personal profile names.
+## Android v0.5
 
-Clearing application data or uninstalling removes local settings and backups but does not guarantee restoration of the cable's EQ. Restore original tuning and export needed profiles before deleting data. No developer account or server is required to use the app.
+The manifest requests USB host support but declares no internet, recording, location, account or analytics permission. After Android grants USB access, the device identity (including serial when available), firmware, read-only gain, flags and PEQ register values support compatibility and safe verification. Local app preferences hold profiles, settings and original/pending backups. Android backup is disabled.
 
-This describes Tonal v0.5, not Android or GitHub's independent policies.
+## macOS v0.6
+
+System EQ uses a private Core Audio tap to process outgoing audio in memory, excluding Tonal's own playback. macOS system-audio capture permission is required. No microphone, audio recording files or internet transmission are used. Numeric input/output energy and relative tone metrics are locally calculated; audio is not saved.
+
+Core Audio output names, transport and sample rate are detected. Supported USB DAC identity, firmware and stored PEQ readback support hardware safety checks. User settings and profiles remain in local preferences; recovery snapshots remain local application data.
+
+Exports and diagnostic copies on either platform are user-initiated and may become visible to selected apps or the clipboard. Do not publicly share USB serial numbers, credentials, or private backups.
+
+Clearing application data removes local state but does not restore stored EQ settings. Restore original tuning and export profiles first. This policy describes Tonal, not the independent policies of macOS, Android or GitHub.

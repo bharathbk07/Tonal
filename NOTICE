@@ -1,4 +1,4 @@
-Tonal — independent Android companion for the SIMGOT EW300 DSP
+Tonal — independent Android and macOS audio equalizer and EW300 DSP companion
 
 This project is distributed under the Apache License, Version 2.0.
 
@@ -7,9 +7,9 @@ Contour (https://github.com/Chronosauros/contour), Copyright 2026 Chronosaur,
 licensed under Apache-2.0 (see LICENSE-contour). Contour in turn credits
 devicePEQ, Copyright 2024 Jerome O'Flaherty, 0BSD.
 Device fingerprint and observed state: https://github.com/Chronosauros/contour/issues/100 (yudis).
-The Android implementation and safety checks are independent modifications.
+The Android and macOS implementations and safety checks are independent modifications.
 No Contour UI, app binary, proprietary firmware, or music is included.
 
-Tonal includes original vector glyphs and generated illustrative device artwork.
+Tonal includes original vector glyphs and generated illustrative device artwork and icon assets.
 SIMGOT and EW300 are used solely to identify compatible hardware; no affiliation
 or endorsement is claimed. No rights in third-party trademarks are granted.
