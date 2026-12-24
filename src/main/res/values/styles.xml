@@ -1,0 +1,10 @@
+<resources>
+<style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+  <item name="android:colorAccent">#76562D</item>
+  <item name="android:windowBackground">#FBFAF7</item><item name="android:statusBarColor">#FBFAF7</item><item name="android:navigationBarColor">#FBFAF7</item><item name="android:windowLightStatusBar">true</item><item name="android:windowLightNavigationBar">true</item>
+</style>
+<style name="AppThemeDark" parent="android:style/Theme.Material.NoActionBar">
+  <item name="android:colorAccent">#DDBB87</item>
+  <item name="android:windowBackground">#171817</item><item name="android:statusBarColor">#171817</item><item name="android:navigationBarColor">#171817</item><item name="android:windowLightStatusBar">false</item>
+</style>
+</resources>
