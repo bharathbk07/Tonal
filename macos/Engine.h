@@ -5,6 +5,7 @@
 extern "C" {
 #endif
 const char *tonal_output(void);
+bool tonal_select_output(uint32_t id,const char *uid);
 const char *tonal_error(void);
 bool tonal_start(void);
 void tonal_stop(void);

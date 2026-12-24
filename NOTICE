@@ -1,4 +1,4 @@
-Tonal — independent Android and macOS audio equalizer and EW300 DSP companion
+Tonal — independent Android and macOS audio equalizer and compatible USB DAC companion
 
 This project is distributed under the Apache License, Version 2.0.
 
@@ -13,3 +13,8 @@ No Contour UI, app binary, proprietary firmware, or music is included.
 Tonal includes original vector glyphs and generated illustrative device artwork and icon assets.
 SIMGOT and EW300 are used solely to identify compatible hardware; no affiliation
 or endorsement is claimed. No rights in third-party trademarks are granted.
+
+Dawn Pro 2 USB HID behavior follows protocol research by MiyukiVigil,
+Hub Moon (https://github.com/MiyukiVigil/Hub_Moon), Copyright 2026 miyukivigil,
+MIT (see LICENSE-hub-moon), based on Moondrop’s public tuning tool.
+Tonal’s native implementation is independent and no vendor JavaScript or cloud API is bundled.

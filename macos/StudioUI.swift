@@ -111,13 +111,14 @@ struct StudioGraph:View{
     let hardware:Bool
     let rate:Double
     var editable:Bool=true
+    var dawn:Bool=false
     let choose:(Int)->Void
     let move:(Int,Double,Double)->Void
     let dragEnd:()->Void
     private var topGain:Double{hardware ? 3:6}
-    private var high:Double{hardware ? 12000:20000}
+    private var high:Double{dawn ? 20000:hardware ? 12000:20000}
     func magnitude(_ f:Double,_ list:[Band])->Double{
-        let sr=hardware ? 48000:max(32000,rate),w=2*Double.pi*f/sr
+        let sr=dawn ? 96000:hardware ? 48000:max(32000,rate),w=2*Double.pi*f/sr
         return list.reduce(0.0){total,b in
             let a=pow(10,b.gain/40),w0=2*Double.pi*min(b.frequency,sr*0.45)/sr,alpha=sin(w0)/(2*max(0.2,b.q)),co=cos(w0)
             let nr=1+alpha*a-2*co*cos(w)+(1-alpha*a)*cos(2*w),ni=2*co*sin(w)-(1-alpha*a)*sin(2*w)
@@ -137,7 +138,7 @@ struct StudioGraph:View{
                     ctx.stroke(line,with:.color(g==0 ? t.line:t.grid),lineWidth:0.7)
                     ctx.draw(Text(g>0 ? "+\(Int(g))":"\(Int(g))").font(.system(size:10)).foregroundColor(t.muted),at:CGPoint(x:left-15,y:fy(g)))
                 }
-                let ticks:[Double]=hardware ? [20,50,100,200,500,1000,2000,5000,12000]:[20,50,100,200,500,1000,2000,5000,10000,20000]
+                let ticks:[Double]=hardware && !dawn ? [20,50,100,200,500,1000,2000,5000,12000]:[20,50,100,200,500,1000,2000,5000,10000,20000]
                 for f in ticks{
                     let x=fx(f);var line=Path();line.move(to:CGPoint(x:x,y:top));line.addLine(to:CGPoint(x:x,y:top+height))
                     ctx.stroke(line,with:.color(t.grid),lineWidth:0.7)
@@ -202,6 +203,7 @@ struct BandControls:View{
     let edit:(Int,Double)->Void
     var reset:(()->Void)?=nil
     var enabled=true
+    var dawn=false
     var body:some View{
         VStack(alignment:.leading,spacing:13){
             HStack{Text("Band \(band.id+1)").font(.system(size:18,weight:.light));Spacer();Text("Peak filter").font(.system(size:11)).foregroundStyle(t.muted)}
@@ -227,9 +229,9 @@ struct BandControls:View{
             }
         }
     }
-    var frequency:some View{StudioSlider(t:t,name:"Frequency",value:String(format:"%.0f Hz",band.frequency),binding:Binding(get:{log10(max(20,band.frequency))},set:{edit(0,pow(10,$0))}),range:log10(20.0)...log10(hardware ? 12000:20000))}
+    var frequency:some View{StudioSlider(t:t,name:"Frequency",value:String(format:"%.0f Hz",band.frequency),binding:Binding(get:{log10(max(20,band.frequency))},set:{edit(0,pow(10,$0))}),range:log10(20.0)...log10(hardware && !dawn ? 12000:20000))}
     var gain:some View{StudioSlider(t:t,name:"Gain",value:String(format:"%+0.1f dB",band.gain),binding:Binding(get:{max(-12,min(hardware ? 3:6,band.gain))},set:{edit(1,$0)}),range:(-12.0)...(hardware ? 3.0:6.0))}
-    var quality:some View{StudioSlider(t:t,name:"Q",value:String(format:"%.2f",band.q),binding:Binding(get:{max(0.2,min(hardware ? 5:8,band.q))},set:{edit(2,$0)}),range:0.2...(hardware ? 5.0:8.0))}
+    var quality:some View{StudioSlider(t:t,name:"Q",value:String(format:"%.2f",band.q),binding:Binding(get:{max(dawn ? 0.25:0.2,min(hardware ? 5:8,band.q))},set:{edit(2,$0)}),range:(dawn ? 0.25:0.2)...(hardware ? 5.0:8.0))}
 }
 func dbText(_ v:Double)->String{v>0.00001 ? String(format:"%.0f dBFS",20*log10(v)):"—"}
 struct StudioMeter:View{
@@ -283,7 +285,7 @@ struct HeadroomCard:View{
         VStack(alignment:.leading,spacing:11){
             HStack{Text("Headroom").font(.system(size:16));Spacer();if compact{Text(String(format:"−%.1f dB",m.headroom)).foregroundStyle(t.accent).monospacedDigit()}}
             StudioSlider(t:t,name:"Preamp",value:String(format:"%.1f dB",m.preamp),binding:Binding(get:{m.preamp},set:{m.preamp=$0;m.sync();m.persistDevice()}),range:-24...0)
-            HStack{Text("Peak-based protection").foregroundStyle(t.muted);Spacer();Text(String(format:"−%.1f dB",m.headroom)).foregroundStyle(t.accent).monospacedDigit()}.font(.system(size:11))
+            HStack{Text(m.active ? "Live peak protection":"Potential peak headroom").foregroundStyle(t.muted);Spacer();Text(String(format:"−%.1f dB",m.headroom)).foregroundStyle(t.accent).monospacedDigit()}.font(.system(size:11))
             Toggle("Level-matched comparison",isOn:Binding(get:{m.match},set:{m.match=$0;tonal_set_match($0)})).toggleStyle(.checkbox).tint(t.accent).font(.system(size:11)).foregroundStyle(t.muted)
             if m.bypass && m.match && m.active{Text(String(format:"Original attenuation: −%.1f dB",m.referenceCut)).font(.system(size:10)).foregroundStyle(t.muted)}
         }.studioCard(t,filled:true)
@@ -332,16 +334,18 @@ struct StudioNavigation:View{
             }
             if !compact{
                 Rectangle().fill(t.line).frame(height:0.7)
-                Text("OUTPUT DEVICES").font(.system(size:10)).foregroundStyle(t.muted)
+                Text("SOUND OUTPUT").font(.system(size:10)).foregroundStyle(t.muted)
+                Text("Click a device to switch").font(.system(size:10)).foregroundStyle(t.muted)
                 ScrollView{
                     VStack(spacing:7){
                         ForEach(m.outputs){out in
-                            VStack(alignment:.leading,spacing:4){
-                                HStack(alignment:.top,spacing:7){Contour(name:out.transport=="USB" ? "device":"wave",color:out.isDefault ? t.accent:t.muted,size:20);Text(out.name).font(.system(size:12)).lineLimit(2);Spacer(minLength:0)}
+                            Button{m.selectOutput(out)}label:{VStack(alignment:.leading,spacing:4){
+                                HStack(alignment:.top,spacing:7){Contour(name:out.transport=="USB" ? "device":"wave",color:out.isDefault ? t.accent:t.muted,size:20);Text(out.name).font(.system(size:12)).lineLimit(2);Spacer(minLength:0);if !out.isDefault{Contour(name:"chevron",color:t.muted,size:13)}}
                                 Text(out.transport+" · "+(out.rate>0 ? "\(Int(out.rate/1000)) kHz":"Unknown")).font(.system(size:10)).foregroundStyle(t.muted)
                                 if out.isDefault{HStack(spacing:4){Circle().fill(t.green).frame(width:5,height:5);Text("Current output").font(.system(size:10)).foregroundStyle(t.green)}}
                             }.padding(8).frame(maxWidth:.infinity,alignment:.leading).background(out.isDefault ? t.bg:Color.clear,in:RoundedRectangle(cornerRadius:8))
                                .overlay(RoundedRectangle(cornerRadius:8).stroke(out.isDefault ? t.line:Color.clear,lineWidth:0.7))
+                            }.buttonStyle(.plain).disabled(out.isDefault || out.uid?.isEmpty != false).help(out.isDefault ? "Current macOS output":"Switch macOS output to "+out.name)
                         }
                     }
                 }.frame(maxHeight:210)
@@ -350,6 +354,12 @@ struct StudioNavigation:View{
                 Text("ACTIVE MODE").font(.system(size:10)).foregroundStyle(t.muted)
                 Text(m.active ? "System processing":m.lastMode==1 ? "Direct hardware workspace":"EQ disabled").font(.system(size:12)).foregroundStyle(m.active ? t.green:t.ink)
                 Text("Local audio only\nNo recording or upload").font(.system(size:10)).foregroundStyle(t.muted)
+            }else{
+                Rectangle().fill(t.line).frame(height:0.7)
+                Menu{
+                    ForEach(m.outputs){out in Button{m.selectOutput(out)}label:{Text(out.name+(out.isDefault ? " ✓":""))}.disabled(out.isDefault || out.uid?.isEmpty != false)}
+                    Divider();Button("Refresh devices"){m.refreshOutputs();dac.scan()}
+                }label:{VStack(spacing:5){Contour(name:"wave",color:t.accent,size:23);Text("Output").font(.system(size:9))}}.menuStyle(.borderlessButton).fixedSize().help("Choose macOS sound output")
             }
             Spacer(minLength:5)
             Menu{
@@ -529,6 +539,52 @@ struct HardwareWorkspace:View{
                 if m.active{
                     HStack{Text("System EQ is active. Stop before any hardware write.").font(.system(size:12)).foregroundStyle(t.warning);Spacer();StudioButton(t:t,label:"Stop system EQ",icon:"check"){m.stop()}}.studioCard(t,filled:true)
                 }
+                if d.hasDawn{
+                    HStack(alignment:.top,spacing:12){
+                        Contour(name:"device",color:t.accent,size:40)
+                        VStack(alignment:.leading,spacing:9){
+                            Text("MOONDROP DAWN PRO2").font(.system(size:20,weight:.light))
+                            Text("USB DAC detected · local hardware tuning").font(.system(size:12)).foregroundStyle(t.green)
+                            ForEach(d.devices.filter{$0.dawn}){out in
+                                Text((out.rate>0 ? "\(Int(out.rate/1000)) kHz · ":"") + (out.isDefault ? "Current output":"Not selected for output")).font(.system(size:11)).foregroundStyle(t.muted)
+                            }
+                            Text("Read hardware EQ directly over USB. No browser, network, or account.").font(.system(size:12)).foregroundStyle(t.muted)
+                            StudioButton(t:t,label:"Read Dawn Pro 2",icon:"device",primary:true){d.readDawn()}.disabled(d.busy)
+                            Text(d.dawnStatus).font(.system(size:11)).foregroundStyle(t.muted)
+                            if let dawn=d.dawnSnapshot{
+                                HStack{metric("Firmware",dawn.firmware);Spacer();metric("Stored slot",String(dawn.profile));Spacer();metric("Pre-gain",String(format:"%+.1f dB",dawn.preGain))}
+                                HStack(alignment:.top,spacing:8){
+                                    Contour(name:dawn.physicalMode==9 ? "check":"shield",color:dawn.physicalMode==9 ? t.green:t.warning,size:20)
+                                    VStack(alignment:.leading,spacing:4){
+                                        Text(dawn.physicalMode==9 ? "Custom EQ active":dawn.physicalMode==8 ? "Normal mode · hardware EQ bypassed":"Hardware EQ mode not verified").font(.system(size:14,weight:.medium)).foregroundStyle(dawn.physicalMode==9 ? t.green:t.warning)
+                                        if dawn.physicalMode != 9{Text("Pause playback and remove IEMs. Hold both physical volume buttons to switch to Custom EQ (yellow), then tap Read Dawn Pro 2. Draft changes are not audible in Normal mode.").font(.system(size:11)).foregroundStyle(t.muted)}
+                                    }
+                                }.studioCard(t,filled:true)
+                                Text(dawn.pending ? "Recovery required":dawn.verified ? "Reversible test passed":dawn.eligible ? "First Apply includes a reversible test":"Read only · unsupported baseline").font(.system(size:12)).foregroundStyle(t.accent)
+                                if dawn.eligible && d.dawnDraft.count==8{
+                                    StudioGraph(t:t,bands:d.dawnDraft,reference:dawn.bands.map{Band(id:$0.id,frequency:Double($0.frequency),gain:$0.gain,q:$0.q)},selected:d.dawnSelected,hardware:true,rate:96000,editable:!d.busy && !dawn.pending,dawn:true,choose:{d.dawnSelected=$0},move:{i,f,g in d.dawnSelected=i;d.editDawn(i,0,f);d.editDawn(i,1,g)},dragEnd:{}).frame(height:max(135,graphHeight-40))
+                                    BandControls(t:t,band:d.dawnDraft[d.dawnSelected],count:8,hardware:true,choose:{d.dawnSelected=$0},edit:{field,v in d.editDawn(d.dawnSelected,field,v)},enabled:!d.busy && !dawn.pending,dawn:true)
+                                    if !d.dawnValid{
+                                        Text("Existing curve exceeds new-edit safety limits. Prepare a safe draft; your original stays untouched until you explicitly apply.").font(.system(size:11)).foregroundStyle(t.warning)
+                                        StudioButton(t:t,label:"Prepare safe draft",icon:"shield"){d.prepareDawnDraft()}.disabled(d.busy || dawn.pending)
+                                    }
+                                    StudioSlider(t:t,name:"Draft pre-gain",value:String(format:"%.1f dB",d.dawnPreGain),binding:Binding(get:{d.dawnPreGain},set:{d.dawnPreGain=($0*256).rounded()/256}),range:-24...max(-23.99,dawn.preGain)).disabled(d.busy || dawn.pending || dawn.preGain<=(-24))
+                                    Text(String(format:"Positive boost %.1f / %.1f dB · constrained by draft pre-gain",d.dawnDraft.reduce(0){$0+max(0,$1.gain)},min(3,max(0,-d.dawnPreGain)))).font(.system(size:11)).foregroundStyle(d.dawnValid ? t.green:t.warning)
+                                    ViewThatFits(in:.horizontal){
+                                        HStack{dawnButtons(dawn)}
+                                        VStack(alignment:.leading){dawnButtons(dawn)}
+                                    }
+                                    Text("Draft only until Apply. First Apply automatically tests and restores the original before writing. Only peak filters and attenuation-only pre-gain. No flash, volume or mode changes. If EQ is inaudible, use the DAC’s physical custom-EQ mode.").font(.system(size:11)).foregroundStyle(t.muted)
+                                }else{
+                                    ForEach(dawn.bands){band in
+                                        HStack{Text(String(band.id+1)).foregroundStyle(t.accent);Text(band.kind);Spacer();Text("\(band.frequency) Hz");Text(String(format:"%+.1f dB",band.gain))}.font(.system(size:11))
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(minLength:0)
+                    }.studioCard(t,filled:true)
+                }
                 if let s=d.snapshot{
                     metrics(s)
                     VStack(alignment:.leading,spacing:9){
@@ -543,18 +599,24 @@ struct HardwareWorkspace:View{
                         BandControls(t:t,band:d.draft[d.selected],count:5,hardware:true,choose:{d.selected=$0},edit:{field,v in d.edit(d.selected,field,v)},enabled:canEdit)
                     }
                     safety(s)
-                }else{
-                    HStack(alignment:.top,spacing:12){Contour(name:"device",color:t.accent,size:40);VStack(alignment:.leading,spacing:9){Text(d.connected ? "Ready to read EW300 DSP":"No supported hardware DSP detected").font(.system(size:20,weight:.light));Text(d.status).font(.system(size:12)).foregroundStyle(t.muted);Text("Other USB DACs are discovered as audio outputs. Vendor-specific tuning is available only for the exact supported EW300.").font(.system(size:12)).foregroundStyle(t.muted)}}.studioCard(t,filled:true)
+                }else if d.connected || !d.hasDawn{
+                    HStack(alignment:.top,spacing:12){Contour(name:"device",color:t.accent,size:40);VStack(alignment:.leading,spacing:9){Text(d.connected ? "Ready to read EW300 DSP":"No supported hardware DSP detected").font(.system(size:20,weight:.light));Text(d.status).font(.system(size:12)).foregroundStyle(t.muted);Text("Other USB DACs are discovered as audio outputs. Direct native tuning is available only for the exact supported EW300.").font(.system(size:12)).foregroundStyle(t.muted)}}.studioCard(t,filled:true)
                 }
                 Text("Pause playback and remove IEMs before a hardware write. Do not disconnect until verification completes.").font(.system(size:11)).foregroundStyle(t.muted)
             }.padding(22)
         }.foregroundStyle(t.ink)
     }
-    var heading:some View{VStack(alignment:.leading,spacing:5){Text("Hardware equalizer").font(.system(size:29,weight:.light));Text("Direct control · five filters on the connected DSP").font(.system(size:12)).foregroundStyle(t.muted)}}
+    @ViewBuilder func dawnButtons(_ s:DawnSnapshot)->some View{
+        StudioButton(t:t,label:"Test & restore",icon:"restore"){d.ask("Test Dawn & restore")}.disabled(!s.eligible || s.physicalMode != 9 || s.pending || d.busy || m.active)
+        StudioButton(t:t,label:s.verified ? "Apply to DAC":"Test & apply",icon:"check",primary:true){d.ask("Apply Dawn EQ")}.disabled(!s.eligible || s.physicalMode != 9 || !d.dawnValid || s.pending || d.busy || m.active)
+        if s.pending{StudioButton(t:t,label:"Recover pending",icon:"restore"){d.ask("Recover Dawn")}.disabled(d.busy || m.active)}
+        else if s.original{StudioButton(t:t,label:"Restore original",icon:"restore"){d.ask("Restore original Dawn")}.disabled(!s.verified || d.busy || m.active)}
+    }
+    var heading:some View{VStack(alignment:.leading,spacing:5){Text("Hardware equalizer").font(.system(size:29,weight:.light));Text(d.hasDawn ? "USB device tuning · local native interface":"Direct control · five filters on the connected DSP").font(.system(size:12)).foregroundStyle(t.muted)}}
     var actions:some View{
         HStack{if d.busy{ProgressView().controlSize(.small)}
             StudioButton(t:t,label:"Read DAC",icon:"device",primary:true){d.execute("Read DAC")}.disabled(!d.connected || d.busy)
-            if !wide{StudioButton(t:t,label:"Profiles",icon:"bookmark"){m.showProfiles=true}}
+            if !wide && d.connected{StudioButton(t:t,label:"Profiles",icon:"bookmark"){m.showProfiles=true}}
         }
     }
     func metrics(_ s:DACSnapshot)->some View{
@@ -622,7 +684,7 @@ struct DiagnosticsWorkspace:View{
                     Text("Five peak filters · 20–12,000 stored Hz · −12 to +3 dB per band · Q 0.2–5 · +3 dB total positive gain.").font(.system(size:12)).foregroundStyle(t.muted)
                     Text("These are conservative app bounds, not the physical maximum or a hearing-safety guarantee.").font(.system(size:12)).foregroundStyle(t.muted)
                     StudioButton(t:t,label:"Copy diagnostics",icon:"up"){
-                        let details="Tonal 0.6 | output \(m.device) | \(m.status) | tap \(m.received), rendered \(m.rendered), underruns \(m.drops) | DAC \(d.status)"
+                        let details="Tonal 0.9.2 | output \(m.device) | \(m.status) | tap \(m.received), rendered \(m.rendered), underruns \(m.drops) | DAC \(d.status)"
                         NSPasteboard.general.clearContents();NSPasteboard.general.setString(details,forType:.string)
                     }
                 }.studioCard(t)
@@ -665,7 +727,8 @@ struct TonalRoot:View{
                     Rectangle().fill(t.line).frame(width:0.7)
                     ScrollView{
                         if m.mode==0{ProfileInspector(m:m,d:dac,t:t,hardware:false).padding(18)}
-                        else{HardwareInspector(m:m,d:dac,t:t).padding(18)}
+                        else if dac.connected || !dac.hasDawn{HardwareInspector(m:m,d:dac,t:t).padding(18)}
+                        else{VStack(alignment:.leading,spacing:10){Text("Local hardware EQ").font(.system(size:18,weight:.light));Text("Dawn Pro 2 uses eight filters and a different protocol. Tonal’s five-band EW300 hardware profiles do not apply. System EQ remains available locally.").font(.system(size:12)).foregroundStyle(t.muted)}.padding(18)}
                     }.frame(width:292).background(t.bg)
                 }
             }.background(t.bg).foregroundStyle(t.ink).tint(t.accent)
@@ -673,7 +736,7 @@ struct TonalRoot:View{
         .frame(minWidth:760,minHeight:500)
         .alert(dac.confirmAction ?? "Hardware action",isPresented:$dac.showConfirmation){
             Button("Confirm"){if let op=dac.confirmAction,!m.active{dac.execute(op)}};Button("Cancel",role:.cancel){}
-        }message:{Text("Pause playback, remove the IEMs and keep the DAC connected. Tonal saves a recovery snapshot and verifies the allowed EQ registers after writing.")}
+        }message:{Text("Pause playback, remove the IEMs and keep the DAC connected. For the first Dawn Apply, Tonal runs a reversible test, restores the exact original, then applies only if the test passes. Recovery snapshots and readback remain local.")}
         .sheet(isPresented:$m.showProfiles){
             VStack(alignment:.leading,spacing:10){HStack{Text("Profiles").font(.system(size:20,weight:.light));Spacer();StudioButton(t:t,label:"Done",icon:"check"){m.showProfiles=false}}
                 ScrollView{if m.lastMode==1{HardwareInspector(m:m,d:dac,t:t)}else{ProfileInspector(m:m,d:dac,t:t,hardware:false)}}.frame(maxHeight:.infinity)
@@ -694,9 +757,18 @@ struct TonalRoot:View{
     let cases:[(String,CGFloat,CGFloat,ColorScheme,Int)]=[
         ("system-light-wide",1360,780,.light,0),("system-dark-wide",1360,780,.dark,0),
         ("dac-light-wide",1360,780,.light,1),("dac-dark-wide",1360,780,.dark,1),
-        ("system-standard",1248,760,.dark,0),("system-compact",1024,640,.light,0),("system-short",800,500,.dark,0)]
+        ("system-standard",1248,760,.dark,0),("system-compact",1024,640,.light,0),("system-short",800,500,.dark,0),("dawn-light-wide",1360,780,.light,1),("dawn-dark-compact",900,640,.dark,1)]
     for (name,w,h,look,mode) in cases{
         m.mode=mode;m.lastMode=mode;m.active=(mode==0)
+        if name.hasPrefix("dawn-"){
+            d.devices=[USBOutput(name:"DAWN PRO2",rate:48000,isDefault:false,supported:false,dawn:true)]
+            d.snapshot=nil;d.draft=[];d.status="MOONDROP DAWN PRO2 detected • local EQ"
+            let fixture=(0..<8).map{DawnBand(id:$0,frequency:[60,150,350,800,1700,3500,8000,16000][$0],gain:0,q:1,type:2)}
+            d.dawnSnapshot=DawnSnapshot(firmware:"1.5",physicalMode:9,profile:9,preGain:-3,offset:0,bands:fixture,eligible:true,verified:false,pending:false,original:false)
+            d.dawnPreGain = -3
+            d.dawnDraft=fixture.map{Band(id:$0.id,frequency:Double($0.frequency),gain:$0.gain,q:$0.q)}
+            guard d.hasDawn && !d.connected else{return false}
+        }
         let window=NSWindow(contentRect:NSRect(x:-15000,y:-15000,width:w,height:h),styleMask:[.borderless],backing:.buffered,defer:false)
         window.isReleasedWhenClosed=false
         let host=NSHostingView(rootView:TonalRoot(m:m,dac:d).environment(\.colorScheme,look).frame(width:w,height:h))

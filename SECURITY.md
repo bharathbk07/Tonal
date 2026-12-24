@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Current experimental source versions are Android v0.5 and macOS v0.6. No earlier version is actively maintained. This is a hobby audio and hardware companion with no guaranteed support or remediation timeline.
+Current experimental source versions are Android v0.5 and macOS v0.9.2. No earlier version is actively maintained. This is a hobby audio and hardware companion with no guaranteed support or remediation timeline.
 
 ## Reporting
 

@@ -1,5 +1,27 @@
 # Changelog
 
+## macOS v0.9.2 — 2026-12-24
+
+- Detect actual Dawn Pro 2 Custom EQ vs Normal bypass mode separately from stored slot.
+- First Test & apply automatically performs a reversible write/restore followed by the validated draft write only if the test passes.
+- Real Dawn Pro 2 firmware 1.5 attenuation write, readback and exact original restoration verified.
+
+## macOS v0.9.1
+
+- Preserve stable vendor tuning outside the new-edit limits; provide safe draft, attenuation-only pre-gain and local original/pending recovery.
+
+## macOS v0.9
+
+- Select system media output directly from sidebar, compact menu or menu bar; stale identity guards and safe EQ stop.
+
+## macOS v0.8
+
+- Transparent Flat path, stereo-linked sample-peak protection, K-weighted comparison, parameter crossfade and Air M2 Natural profile.
+
+## macOS v0.7
+
+- Native offline Dawn Pro 2 USB HID detection and eight-band peak EQ with exact local readback.
+
 ## macOS v0.6 — 2026-12-24
 
 - Added eight model-specific MacBook Air M2 speaker profiles, app icon and installation guide.

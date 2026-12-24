@@ -31,6 +31,27 @@ struct USBOutput: Decodable, Identifiable {
     let rate: Double
     let isDefault: Bool
     let supported: Bool
+    let dawn: Bool
+}
+struct DawnBand: Decodable, Identifiable {
+    let id: Int
+    let frequency: Int
+    let gain: Double
+    let q: Double
+    let type: Int
+    var kind: String { ["Disabled","Low shelf","Peaking","High shelf","Low pass","High pass"].indices.contains(type) ? ["Disabled","Low shelf","Peaking","High shelf","Low pass","High pass"][type] : "Unknown" }
+}
+struct DawnSnapshot: Decodable {
+    let firmware: String
+    let physicalMode: Int
+    let profile: Int
+    let preGain: Double
+    let offset: Double
+    let bands: [DawnBand]
+    let eligible: Bool
+    let verified: Bool
+    let pending: Bool
+    let original: Bool
 }
 struct DACSnapshot: Decodable {
     let bands: [Band]
@@ -47,6 +68,11 @@ struct DACSnapshot: Decodable {
 final class DACModel: ObservableObject {
     @Published var devices: [USBOutput] = []
     @Published var snapshot: DACSnapshot?
+    @Published var dawnSnapshot: DawnSnapshot?
+    @Published var dawnDraft:[Band]=[]
+    @Published var dawnSelected=0
+    @Published var dawnPreGain=0.0
+    @Published var dawnStatus="Read Dawn Pro 2 to start"
     @Published var draft: [Band] = []
     @Published var status = "Checking connected USB audio devices"
     @Published var busy = false
@@ -64,7 +90,7 @@ final class DACModel: ObservableObject {
     private var timer:Timer?
     init(preview:Bool=false){
         if preview {
-            devices=[USBOutput(name:"SIMGOT EW300 DSP",rate:48000,isDefault:true,supported:true)]
+            devices=[USBOutput(name:"SIMGOT EW300 DSP",rate:48000,isDefault:true,supported:true,dawn:false)]
             let sample=[Band(id:0,frequency:100,gain:-1.1,q:0.8),Band(id:1,frequency:200,gain:-0.9,q:0.8),Band(id:2,frequency:300,gain:-0.4,q:1),Band(id:3,frequency:8000,gain:-4.8,q:1.5),Band(id:4,frequency:7000,gain:0.5,q:0.5)]
             snapshot=DACSnapshot(bands:sample,firmware:"1.0.",eqOn:true,leftGain:-4,rightGain:-4,eligible:true,verified:false,pending:false,original:false,originalBands:[])
             draft=hardwareProfiles[3].1;profile="Warm";selected=1;status="Hardware test required • illustrative readback"
@@ -76,6 +102,7 @@ final class DACModel: ObservableObject {
     }
     deinit{timer?.invalidate()}
     var connected:Bool {devices.contains{$0.supported}}
+    var hasDawn:Bool{devices.contains{$0.dawn}}
     var boost:Double{draft.reduce(0){$0+max(0,$1.gain)}}
     static func validBands(_ b:[Band])->Bool{
         b.count==5 && b.enumerated().allSatisfy{i,x in x.id==i && (20...12000).contains(x.frequency)&&(-12...3).contains(x.gain)&&(0.2...5).contains(x.q)} && b.reduce(0){$0+max(0,$1.gain)}<=3.00001
@@ -94,14 +121,76 @@ final class DACModel: ObservableObject {
                 guard let self=self,!self.busy else{return}
                 let was=self.connected
                 self.devices=list
+                if !self.hasDawn{self.dawnSnapshot=nil;self.dawnDraft=[];self.dawnStatus="Read Dawn Pro 2 to start"}
                 if !self.connected {
                     self.snapshot=nil;self.draft=[]
-                    self.status=list.isEmpty ? "No USB audio output detected":"USB DAC detected • hardware protocol not supported"
+                    self.status=list.isEmpty ? "No USB audio output detected":self.hasDawn ? (self.dawnSnapshot == nil ? "MOONDROP DAWN PRO2 detected • local hardware read available":"Dawn Pro 2 readback verified · 8 bands"):"USB DAC detected • system EQ available"
                 }else if !was {self.status="Verified EW300 descriptor • read DAC to get its current tuning"}
             }
         }
     }
+    var dawnValid:Bool{
+        guard let s=dawnSnapshot,s.eligible,s.preGain>=(-24),dawnDraft.count==8 else{return false}
+        return dawnDraft.allSatisfy{(20...20000).contains($0.frequency) && (-12...3).contains($0.gain) && (0.25...5).contains($0.q)} && (-24...s.preGain).contains(dawnPreGain) && dawnDraft.reduce(0){$0+max(0,$1.gain)} <= min(3,max(0,-dawnPreGain))+0.00001
+    }
+    func editDawn(_ i:Int,_ field:Int,_ v:Double){
+        guard dawnDraft.indices.contains(i),dawnSnapshot?.eligible==true,dawnSnapshot?.pending==false,!busy else{return}
+        if field==0{dawnDraft[i].frequency=max(20,min(20000,v.rounded()))}
+        else if field==1{dawnDraft[i].gain=(max(-12,min(3,v))*256).rounded()/256}
+        else{dawnDraft[i].q=(max(0.25,min(5,v))*256).rounded()/256}
+    }
+    func prepareDawnDraft(){
+        guard let s=dawnSnapshot,s.eligible,!s.pending,!busy,dawnDraft.count==8 else{return}
+        for i in dawnDraft.indices{
+            dawnDraft[i].frequency=max(20,min(20000,dawnDraft[i].frequency.rounded()))
+            dawnDraft[i].gain=max(-12,min(3,dawnDraft[i].gain))
+            dawnDraft[i].q=(max(0.25,min(5,dawnDraft[i].q))*256).rounded()/256
+        }
+        let boost=dawnDraft.reduce(0){$0+max(0,$1.gain)}
+        if boost>3{for i in dawnDraft.indices where dawnDraft[i].gain>0{dawnDraft[i].gain=floor(dawnDraft[i].gain*3/boost*256)/256}}
+        let adjusted=dawnDraft.reduce(0){$0+max(0,$1.gain)}
+        dawnPreGain=min(s.preGain,-adjusted)
+        dawnStatus="Safe draft prepared · DAC unchanged"
+    }
+    func readDawn(){executeDawn("Read Dawn Pro 2")}
+    func executeDawn(_ op:String){
+        guard hasDawn,!busy else{return}
+        busy=true;dawnStatus="Working locally • keep DAC connected"
+        let values=dawnDraft.flatMap{[$0.frequency,$0.gain,$0.q]}
+        let pre=dawnPreGain
+        let alreadyTested=dawnSnapshot?.verified==true
+        queue.async{[weak self] in
+            let ok:Bool
+            switch op{
+            case "Read Dawn Pro 2":ok=dawn_read()
+            case "Test Dawn & restore":ok=dawn_test()
+            case "Apply Dawn EQ":
+                // Applying for the first time includes the exact same reversible
+                // hardware test; stop rather than apply if restoration fails.
+                ok=values.count==24 && (alreadyTested || dawn_test()) && values.withUnsafeBufferPointer{dawn_apply($0.baseAddress,pre)}
+            case "Recover Dawn":ok=dawn_recover()
+            case "Restore original Dawn":ok=dawn_restore_original()
+            default:ok=false
+            }
+            let details=String(cString:dac_error())
+            let snap=ok ? try? JSONDecoder().decode(DawnSnapshot.self,from:Data(String(cString:dawn_snapshot()).utf8)):nil
+            DispatchQueue.main.async{
+                guard let self=self else{return}
+                self.dawnSnapshot=snap;self.busy=false
+                if let s=snap{
+                    if op != "Test Dawn & restore" || self.dawnDraft.count != 8 { self.dawnDraft=s.bands.map{Band(id:$0.id,frequency:Double($0.frequency),gain:$0.gain,q:$0.q)};self.dawnPreGain=s.preGain }
+                    self.dawnStatus=op=="Read Dawn Pro 2" ? "Exact hardware readback · 8 bands":op=="Test Dawn & restore" ? "Test passed · original restored":"Exact hardware readback verified"
+                    if op=="Read Dawn Pro 2" && s.eligible && !s.pending && !self.dawnValid {
+                        self.prepareDawnDraft()
+                        self.dawnStatus="Device read · safe draft prepared · DAC unchanged"
+                    }
+                }else{self.dawnDraft=[];self.dawnStatus=details.isEmpty ? "Read Dawn Pro 2 again":details}
+                self.scan()
+            }
+        }
+    }
     func execute(_ op:String){
+        if ["Test Dawn & restore","Apply Dawn EQ","Recover Dawn","Restore original Dawn"].contains(op){executeDawn(op);return}
         guard !busy,connected else{return}
         busy=true;status="Working • keep DAC connected"
         let values=draft.flatMap{[$0.frequency,$0.gain,$0.q]}
