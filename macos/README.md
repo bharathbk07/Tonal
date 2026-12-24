@@ -4,7 +4,7 @@ Native SwiftUI and Core Audio app for Apple Silicon. Tune the sound from the cur
 
 **v0.6** · Built and user-tested on MacBook Air M2 (Mac14,2). macOS 14.2+ APIs are required; other devices and all versions in that range are not comprehensively tested.
 
-[Build & install](docs/BUILD.md) · [Architecture](docs/ARCHITECTURE.md) · [Hardware](docs/HARDWARE.md) · [Tests](docs/TESTING.md)
+[Build & install](docs/BUILD.md) · [Architecture](docs/ARCHITECTURE.md) · [Hardware](docs/HARDWARE.md) · [Tests](docs/TESTING.md) · [Acknowledgements](#acknowledgements)
 
 ## App gallery
 
@@ -74,6 +74,19 @@ General profiles adapt to speaker or headphone output. The Air M2 group appears 
 DSP and protocol tests passed; 38 general preset variants and eight M2 profiles passed numeric checks. Seven native layouts rendered. System EQ listening was accepted on an M2 Mac; no acoustic calibration was performed. Read-only Mac EW300 communication succeeded; Mac hardware writes and reconnect behavior remain unverified.
 
 Compatible stereo Float32 routing and matching sample rates are required. Exclusive outputs, protected audio restrictions, Bluetooth timing and unusual formats may limit operation. Tonal stops when the route changes or no tap buffers arrive. No network transmission or recording files. RMS matching and computed headroom are approximate; not a hearing-safety guarantee.
+
+## Acknowledgements
+
+Thank you to the individuals, projects and documentation teams behind the technical foundations of Tonal for macOS.
+
+- **[Chronosaur (Chronosauros)](https://github.com/Chronosauros)** and [Contour](https://github.com/Chronosauros/contour) (Apache-2.0): the KT Micro device protocol and reversible test strategy used by Tonal's Android implementation and subsequently adapted to native macOS IOHID.
+- **yudis**: credited in the [EW300 DSP device report #100](https://github.com/Chronosauros/contour/issues/100), which documents the device identity, observed register values and test fixtures for hardware control.
+- **[Jerome O'Flaherty](https://github.com/jeromeof)** and [devicePEQ](https://github.com/jeromeof/devicePEQ) (0BSD): upstream HID PEQ and biquad work credited by Contour; not a separate runtime dependency.
+- **Robert Bristow-Johnson** and the W3C Audio Working Group: [Audio EQ Cookbook](https://www.w3.org/TR/audio-eq-cookbook/), a reference for the standard peaking-biquad coefficients used by the native software EQ.
+- **Apple developer documentation teams**: [Core Audio process taps](https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps) and [tap mute behavior](https://developer.apple.com/documentation/coreaudio/catapmutebehavior) for the system-audio path; [MacBook Air M2 specifications](https://support.apple.com/en-us/111867) for model-specific preset context, not measured acoustic calibration.
+- **[Headphone Zone](https://www.headphonezone.in/products/simgot-ew300)** and **[Audiophonics](https://www.audiophonics.fr/en/in-ear-earphones/simgot-ew300-dsp-p-22208.html)**: visual references for the generated device illustration, which also informed the generated Mac app icon. No original retailer photographs are included.
+
+See the [shared acknowledgements](../README.md#acknowledgements). These credits do not imply endorsement or affiliation.
 
 ## Source and license
 

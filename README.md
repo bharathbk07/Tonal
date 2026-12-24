@@ -81,6 +81,21 @@ Android software tests passed and earlier physical hardware read/write/restore w
 - [Shared hardware protocol](docs/HARDWARE_PROTOCOL.md) · [macOS hardware adapter](macos/docs/HARDWARE.md)
 - [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
 
+## Acknowledgements
+
+Tonal builds on the work of open-source developers, community testers and technical documentation. Thank you to the people who made this work possible.
+
+| Contributor / reference | Contribution |
+|---|---|
+| **[Chronosaur (Chronosauros)](https://github.com/Chronosauros)** and the [Contour project](https://github.com/Chronosauros/contour) | Primary reference for the KT Micro USB HID protocol, register framing and reversible read/write testing used in both Tonal apps. Apache-2.0. |
+| **yudis** | Credited community contributor in [Contour's EW300 DSP device report #100](https://github.com/Chronosauros/contour/issues/100), which provided the device fingerprint, observed firmware and EQ data, and protocol test fixtures. |
+| **[Jerome O'Flaherty](https://github.com/jeromeof)** and [devicePEQ](https://github.com/jeromeof/devicePEQ) | Upstream open-source work credited by Contour for HID PEQ protocols and biquad mathematics (0BSD). Acknowledged as part of the reference project's lineage, not a separate Tonal dependency. |
+| **Robert Bristow-Johnson** and the W3C Audio Working Group | [Audio EQ Cookbook](https://www.w3.org/TR/audio-eq-cookbook/), a technical reference for the standard peaking-biquad filter mathematics used in the macOS EQ. |
+| **Android / Apple developer documentation teams** | [Android USB Host APIs](https://developer.android.com/develop/connectivity/usb/host), [Core Audio taps](https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps) and [MacBook Air M2 specifications](https://support.apple.com/en-us/111867). |
+| **Headphone Zone and Audiophonics** | [Headphone Zone](https://www.headphonezone.in/products/simgot-ew300) and [Audiophonics](https://www.audiophonics.fr/en/in-ear-earphones/simgot-ew300-dsp-p-22208.html) product images served as visual references for generated device artwork. No original retailer photographs are bundled. |
+
+See the [Android acknowledgements](ANDROID.md#acknowledgements) and [macOS acknowledgements](macos/README.md#acknowledgements) for platform-specific details.
+
 ## License and credits
 
-[Apache 2.0](LICENSE). See [NOTICE](NOTICE), [third-party notices](THIRD_PARTY_NOTICES.md) and the preserved [Contour license](LICENSE-contour). Tonal adapts the EW300 register framing from Contour and its public device report. App icons and device illustrations are generated artwork, not manufacturer photographs. Product names identify compatibility only.
+[Apache 2.0](LICENSE). See [NOTICE](NOTICE), [third-party notices](THIRD_PARTY_NOTICES.md) and the preserved [Contour license](LICENSE-contour). Tonal's app interfaces and safety layers are independently implemented; upstream app binaries and UI are not bundled. App icons and device illustrations are generated artwork, not manufacturer photographs. Credits do not imply affiliation or endorsement; product names identify compatibility only.

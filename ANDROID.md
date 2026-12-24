@@ -8,7 +8,7 @@ Tonal edits the cable's five-band parametric equalizer directly over USB HID, ra
 ![Android 8+](https://img.shields.io/badge/Android-8.0%2B-3DDC84.svg)
 ![Version](https://img.shields.io/badge/Version-0.5-76562D.svg)
 
-[Features](#features) · [Supported hardware](#supported-hardware) · [How to use](#how-to-use) · [Build and install](#build-from-source) · [Documentation](#documentation)
+[Features](#features) · [Supported hardware](#supported-hardware) · [How to use](#how-to-use) · [Build and install](#build-from-source) · [Documentation](#documentation) · [Acknowledgements](#acknowledgements)
 
 ## App gallery
 
@@ -122,6 +122,18 @@ The debug APK is generated under `build/outputs/apk/debug/`. Install it on a com
 ## Project status
 
 v0.5 is pre-1.0 experimental software. Earlier versions had hardware read/write and reversible restoration verified on a physical EW300 DSP. The v0.5 build and JVM test suite passed; the new UI, safe-range test, acoustic response and unplug/reconnect persistence still need physical verification.
+
+## Acknowledgements
+
+Special thanks to the developers and community members whose work informed Tonal's Android hardware EQ:
+
+- **[Chronosaur (Chronosauros)](https://github.com/Chronosauros)**, author of [Contour](https://github.com/Chronosauros/contour) (Apache-2.0). Tonal's Java protocol layer adapts Contour's KT Micro codec and reversible protocol testing strategy, with independent transport, UI and safety checks.
+- **yudis**, credited in [Contour issue #100](https://github.com/Chronosauros/contour/issues/100), for contributing the EW300 DSP device report and evidence that informed Tonal's compatibility checks and read/write fixtures.
+- **[Jerome O'Flaherty](https://github.com/jeromeof)**, creator of [devicePEQ](https://github.com/jeromeof/devicePEQ) (0BSD), for the upstream HID PEQ and filter-math work acknowledged by Contour. devicePEQ is not a separately bundled Tonal dependency.
+- **Android developer documentation contributors**, for the [USB host API guide](https://developer.android.com/develop/connectivity/usb/host) supporting USB detection, user permissions and device communication.
+- **[Headphone Zone](https://www.headphonezone.in/products/simgot-ew300)** and **[Audiophonics](https://www.audiophonics.fr/en/in-ear-earphones/simgot-ew300-dsp-p-22208.html)**, for product imagery used as visual references for generated device illustrations; no retailer images are bundled.
+
+See the [shared acknowledgements](README.md#acknowledgements) for project-wide credits.
 
 ## License and credits
 
