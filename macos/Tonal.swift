@@ -4,13 +4,13 @@ import Foundation
 import Darwin
 import UniformTypeIdentifiers
 
-struct Band: Codable, Identifiable {
+struct Band: Codable, Identifiable, Equatable {
     var id: Int
     var frequency: Double
     var gain: Double
     var q: Double
 }
-struct Saved: Codable, Identifiable {
+struct Saved: Codable, Identifiable, Equatable {
     var id = UUID()
     var name: String
     var bands: [Band]
@@ -161,6 +161,8 @@ struct AirProfile:Identifiable {
     }
 }
 let airM2Profiles:[AirProfile] = [
+    .init(name:"EQ Check · Mid Cut",purpose:"Diagnostic only: intentionally obvious, attenuation-only midrange dip",filters:[.init(5,1000,-6.0,0.8),.init(6,2200,-1.0,1.0)]),
+    .init(name:"Apple Gentle",purpose:"Experimental, cut-only tuning for the single-clock M2 speaker engine; not measured acoustics",filters:[.init(3,360,-0.8,1.0),.init(6,2700,-0.5,1.1),.init(8,8500,-0.35,1.0)]),
     .init(name:"Air M2 Natural",purpose:"Gentle presence and body, preserve the original character",filters:[.init(2,185,1.25,0.85),.init(4,470,-0.65,1.0),.init(6,2600,0.8,1.0),.init(8,8500,0.35,1.1)]),
     .init(name:"Air M2 Studio",purpose:"Natural, balanced everyday listening",filters:[.init(2,170,1.8,0.9),.init(4,440,-1.4,1.05),.init(6,2500,1.2,1.1),.init(8,8200,-0.6,1.2)]),
     .init(name:"Air M2 Full",purpose:"Stronger upper bass without sub-bass boost",filters:[.init(2,150,3.2,0.95),.init(3,330,-1.6,1.0),.init(6,3000,0.75,1.1),.init(8,9000,0.45,1.1)]),
@@ -182,7 +184,7 @@ func airProfileEligible(model:String,builtInSpeaker:Bool)->Bool{
     model=="Mac14,2" && builtInSpeaker
 }
 func airProfileChecks()->Bool{
-    guard airM2Profiles.count==9,Set(airM2Profiles.map{$0.name}).count==9,airProfileEligible(model:"Mac14,2",builtInSpeaker:true),!airProfileEligible(model:"Mac14,2",builtInSpeaker:false),!airProfileEligible(model:"Mac14,3",builtInSpeaker:true) else{return false}
+    guard airM2Profiles.count==11,Set(airM2Profiles.map{$0.name}).count==11,airProfileEligible(model:"Mac14,2",builtInSpeaker:true),!airProfileEligible(model:"Mac14,2",builtInSpeaker:false),!airProfileEligible(model:"Mac14,3",builtInSpeaker:true) else{return false}
     var maxProtection=0.0,signatures=Set<String>()
     for p in airM2Profiles{
         let b=p.bands,active=b.filter{abs($0.gain)>0.01}
@@ -195,10 +197,10 @@ func airProfileChecks()->Bool{
         guard protection.isFinite,protection<=4.5 else{return false}
         maxProtection=max(maxProtection,protection)
     }
-    print("Air M2 speaker pack: nine distinct profiles, output eligibility passed, max headroom \(String(format:"%.2f",maxProtection)) dB")
+    print("Air M2 speaker pack: eleven distinct profiles, output eligibility passed, max headroom \(String(format:"%.2f",maxProtection)) dB")
     return true
 }
-struct AudioOutput: Codable, Identifiable {
+struct AudioOutput: Codable, Identifiable, Equatable {
     let id: UInt32
     var uid: String? = nil
     let name: String
@@ -248,6 +250,11 @@ final class Model: ObservableObject {
     private var activation = Date()
     private var lastFrames: UInt64 = 0
     private var lastFrameTime = Date()
+    private var cleanupPending = false
+    private var lastSynced:[Double]=[]
+    private var lastSyncedPreamp=Double.nan
+    private var lastSyncedSpeaker=false
+    private var pendingPersist:DispatchWorkItem?
     init(preview:Bool=false) {
         if preview {
             isPreview=true
@@ -262,25 +269,43 @@ final class Model: ObservableObject {
         sync()
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
     }
-    deinit { timer?.invalidate();tonal_stop() }
+    deinit { timer?.invalidate();pendingPersist?.cancel();tonal_stop() }
     func valid(_ b:[Band])->Bool {
         b.count==10 && b.enumerated().allSatisfy{ i,x in x.id==i && x.frequency.isFinite && (20...20000).contains(x.frequency) && x.gain.isFinite && (-12...6).contains(x.gain) && x.q.isFinite && (0.2...8).contains(x.q)}
     }
     func tick() {
         tickCount+=1
+        if cleanupPending {
+            if tonal_native_reference(){cleanupPending=false;status="Apple Native • audio resources released"}
+            else{status="Audio cleanup pending • quit Tonal if it persists"}
+            return
+        }
+        if airM2Available && match {match=false;tonal_set_match(false)}
         if tickCount%8==0{refreshOutputs()}
-        let next=String(cString:tonal_output())
+        let next=tickCount%4==0 ? String(cString:tonal_output()):device
         if next != device {
             if active { stop("Output changed • activate again") }
             persistDevice()
             device=next; restoreDevice();sync()
         }
         if active {
-            if !tonal_route_valid(){stop("Audio route changed • EQ disabled");return}
-            level=tonal_peak();headroom=tonal_headroom();referenceCut=tonal_reference_attenuation();toneValid=tonal_tone_valid();bassDelta=tonal_bass_delta();trebleDelta=tonal_treble_delta();input=tonal_input_peak();delta=tonal_delta_peak();rendered=tonal_rendered_frames();rate=tonal_rate();drops=tonal_underruns()
+            if !tonal_route_valid(){
+                let detail=String(cString:tonal_error())
+                stop(detail.isEmpty ? "Audio route changed • Apple Native restored":detail)
+                return
+            }
+            if tonal_is_native_comparison(){
+                level=0;input=0;delta=0;headroom=0;referenceCut=0;toneValid=false;status="Apple Native • direct macOS playback · no tap";lastFrameTime=Date();lastFrames=0
+                return
+            }
+            let newLevel=tonal_peak(),newHead=tonal_headroom(),newRef=tonal_reference_attenuation(),newValid=tonal_tone_valid(),newBass=tonal_bass_delta(),newTreble=tonal_treble_delta(),newInput=tonal_input_peak(),newDelta=tonal_delta_peak(),newRendered=tonal_rendered_frames(),newRate=tonal_rate(),newDrops=tonal_underruns()
+            if level != newLevel{level=newLevel};if headroom != newHead{headroom=newHead};if referenceCut != newRef{referenceCut=newRef};if toneValid != newValid{toneValid=newValid};if abs(bassDelta-newBass)>0.05{bassDelta=newBass};if abs(trebleDelta-newTreble)>0.05{trebleDelta=newTreble};if input != newInput{input=newInput};if delta != newDelta{delta=newDelta};if rendered != newRendered{rendered=newRendered};if rate != newRate{rate=newRate};if drops != newDrops{drops=newDrops}
             let f=tonal_frames();received=f
             if f != lastFrames { lastFrames=f;lastFrameTime=Date() }
-            if f>0 && rendered>0 { status = bypass ? "Comparing original (level matched if enabled)" : input>0.00001 ? "Active • system audio flowing" : "Active • waiting for non-silent signal" }
+            if f>0 && rendered>0 {
+                if tonal_is_single_clock(){status=input>0.00001 ? "Active • M2 single-clock stereo · conservative correction":"M2 single clock • waiting for non-silent signal"}
+                else{status=bypass ? "Comparing original (level matched if enabled)" : input>0.00001 ? "Active • system audio flowing" : "Active • waiting for non-silent signal"}
+            }
             else { status = "Waiting for audio • check permission" }
             if Date().timeIntervalSince(lastFrameTime)>8 {
                 stop("No tap data • EQ disabled; check permission or start playback manually")
@@ -288,21 +313,70 @@ final class Model: ObservableObject {
         }
     }
     func start() {
+        guard !cleanupPending else{return}
+        bypass=false
         sync()
         if tonal_start() {
             active=true;activation=Date();lastFrameTime=Date();lastFrames=0;status="Waiting for audio • permission may be required";rate=tonal_rate()
-        } else {status=String(cString:tonal_error());active=false}
+        } else {let error=String(cString:tonal_error());cleanupPending = !tonal_native_reference();status=cleanupPending ? "Audio cleanup pending • quit Tonal if it persists":error;active=false}
     }
-    func stop(_ message:String="Ready • EQ disabled"){tonal_stop();active=false;level=0;input=0;delta=0;toneValid=false;bassDelta=0;trebleDelta=0;rendered=0;received=0;rate=0;status=message}
+    func stop(_ message:String="Ready • Apple Native"){
+        let cleaned=tonal_native_reference()
+        cleanupPending = !cleaned
+        active=false;bypass=false;level=0;input=0;delta=0;toneValid=false;bassDelta=0;trebleDelta=0;rendered=0;received=0;rate=0
+        status=cleaned ? message : "Audio cleanup pending • quit Tonal if it persists"
+    }
     func toggle(){active ? stop() : start()}
     func sync(){
-        let values=bands.flatMap{[$0.frequency,$0.gain,$0.q]}
-        values.withUnsafeBufferPointer{tonal_set_profile($0.baseAddress,preamp)}
-        tonal_set_match(match);tonal_set_bypass(bypass);headroom=tonal_headroom()
+        var values=bands.flatMap{[$0.frequency,$0.gain,$0.q]}
+        let speaker=airM2Available
+        if speaker{
+            if match{match=false}
+            values.withUnsafeMutableBufferPointer{tonal_bound_speaker_profile($0.baseAddress)}
+            let bounded=(0..<bands.count).map{i in Band(id:i,frequency:values[3*i],gain:values[3*i+1],q:values[3*i+2])}
+            if bands != bounded{bands=bounded}
+        }
+        if values != lastSynced || preamp != lastSyncedPreamp || speaker != lastSyncedSpeaker{
+            values.withUnsafeBufferPointer{buffer in
+                if speaker{tonal_set_speaker_profile(buffer.baseAddress,preamp)}
+                else{tonal_set_profile(buffer.baseAddress,preamp)}
+            }
+            lastSynced=values;lastSyncedPreamp=preamp;lastSyncedSpeaker=speaker
+        }
+        tonal_set_match(match);tonal_set_bypass(bypass)
+        let now=tonal_headroom();if headroom != now{headroom=now}
+    }
+    func editGraph(_ i:Int,_ frequency:Double,_ gain:Double){
+        guard bands.indices.contains(i),frequency.isFinite,gain.isFinite else{return}
+        var next=bands;next[i].frequency=frequency;next[i].gain=gain;applyEdit(next)
     }
     func edit(_ field:String,_ value:Double){
-        switch field {case "frequency": bands[selected].frequency=value;case "gain": bands[selected].gain=value;default:bands[selected].q=value}
-        current="Custom";sync();persistDevice()
+        guard bands.indices.contains(selected),value.isFinite else{return}
+        var next=bands
+        switch field{case "frequency":next[selected].frequency=value;case "gain":next[selected].gain=value;default:next[selected].q=value}
+        applyEdit(next)
+    }
+    private func applyEdit(_ candidate:[Band]){
+        var next=candidate
+        if airM2Available{
+            var v=next.flatMap{[$0.frequency,$0.gain,$0.q]}
+            v.withUnsafeMutableBufferPointer{tonal_bound_speaker_profile($0.baseAddress)}
+            next=(0..<next.count).map{i in Band(id:i,frequency:v[i*3],gain:v[i*3+1],q:v[i*3+2])}
+        }
+        guard next != bands else{return}
+        bands=next;if current != "Custom"{current="Custom"}
+        sync();schedulePersistence()
+    }
+    func setPreamp(_ value:Double){
+        guard value.isFinite else{return}
+        let v=max(-24,min(0,value));if preamp==v{return}
+        preamp=v;sync();schedulePersistence()
+    }
+    private func schedulePersistence(){
+        pendingPersist?.cancel();guard !isPreview else{return}
+        let key=deviceProfileKey,snapshot=Saved(name:current,bands:bands,preamp:preamp)
+        let work=DispatchWorkItem{if let data=try? JSONEncoder().encode(snapshot){UserDefaults.standard.set(data,forKey:key)}}
+        pendingPersist=work;DispatchQueue.main.asyncAfter(deadline:.now()+0.25,execute:work)
     }
     var builtInSpeaker:Bool {
         device.localizedCaseInsensitiveContains("speaker") && (device.localizedCaseInsensitiveContains("MacBook") || outputs.contains{$0.isDefault && $0.transport=="Built-in" && $0.name.localizedCaseInsensitiveContains("speaker")})
@@ -310,7 +384,7 @@ final class Model: ObservableObject {
     var airM2Available:Bool {airProfileEligible(model:macHardwareModel,builtInSpeaker:builtInSpeaker)}
     func selectAirProfile(_ name:String){
         guard airM2Available,let p=airM2Profiles.first(where:{$0.name==name}) else{return}
-        bands=p.bands;current=p.name;preamp=0;sync();persistDevice()
+        bands=p.bands;current=p.name;preamp=0;sync();schedulePersistence()
     }
     func preset(_ name:String,_ gains:[Double]){
         bands=voicings[name] == nil ? bandsFor(gains) : tunedSoftwareBands(name,speaker:builtInSpeaker)
@@ -322,14 +396,16 @@ final class Model: ObservableObject {
         saved.append(Saved(name:String(name.prefix(40)),bands:bands,preamp:preamp));profileName="";saveLibrary()
     }
     func saveLibrary(){if let d=try? JSONEncoder().encode(saved){UserDefaults.standard.set(d,forKey:"Tonal.profiles")}}
-    func persistDevice(){if let d=try? JSONEncoder().encode(Saved(name:current,bands:bands,preamp:preamp)){UserDefaults.standard.set(d,forKey:"Tonal.device."+device)}}
+    var deviceProfileKey:String {airM2Available ? "Tonal.device.M2.v093" : "Tonal.device."+device}
+    func persistDevice(){pendingPersist?.cancel();pendingPersist=nil;guard !isPreview else{return};if let d=try? JSONEncoder().encode(Saved(name:current,bands:bands,preamp:preamp)){UserDefaults.standard.set(d,forKey:deviceProfileKey)}}
     func restoreDevice(){
-        if let d=UserDefaults.standard.data(forKey:"Tonal.device."+device),let p=try? JSONDecoder().decode(Saved.self,from:d),valid(p.bands),p.preamp.isFinite {let legacy=presets.first(where:{$0.0==p.name}).map{bandsFor($0.1)}
+        if let d=UserDefaults.standard.data(forKey:deviceProfileKey),let p=try? JSONDecoder().decode(Saved.self,from:d),valid(p.bands),p.preamp.isFinite {let legacy=presets.first(where:{$0.0==p.name}).map{bandsFor($0.1)}
             func same(_ a:[Band],_ b:[Band])->Bool{a.count==b.count && zip(a,b).allSatisfy{x,y in x.frequency==y.frequency && x.gain==y.gain && x.q==y.q}}
             let matchesLegacy=legacy.map{same($0,p.bands)} ?? false
             let matchesPrior=voicings[p.name] != nil && (same(previousSoftwareBands(p.name,speaker:true),p.bands) || same(previousSoftwareBands(p.name,speaker:false),p.bands))
             bands=(matchesLegacy || matchesPrior) ? tunedSoftwareBands(p.name,speaker:builtInSpeaker):p.bands
             current=p.name;preamp=max(-24,min(0,p.preamp))}
+        else if airM2Available,let gentle=airM2Profiles.first(where:{$0.name=="Apple Gentle"}) {bands=gentle.bands;current=gentle.name;preamp=0}
         else {bands=bandsFor(presets[0].1);current="Flat";preamp=0}
     }
     var automaticHeadroom:Double { headroom }
@@ -347,7 +423,7 @@ final class Model: ObservableObject {
         if ok{notice="Output: "+actual+(wasActive ? " · Enable EQ again if wanted":"")}
         else{notice=reason}
     }
-    func refreshOutputs(){let json=String(cString:tonal_outputs());outputs=(try? JSONDecoder().decode([AudioOutput].self,from:Data(json.utf8))) ?? []}
+    func refreshOutputs(){let json=String(cString:tonal_outputs());let next=(try? JSONDecoder().decode([AudioOutput].self,from:Data(json.utf8))) ?? [];if next != outputs{outputs=next}}
     func navigate(_ page:Int){if page<2{lastMode=page};mode=page;showProfiles=false}
     func setAppearance(_ value:String){appearance=value;UserDefaults.standard.set(value,forKey:"Tonal.appearance")}
     func importProfile(){
@@ -360,6 +436,25 @@ final class Model: ObservableObject {
         guard panel.runModal() == .OK,let url=panel.url else{return}
         do{let encoder=JSONEncoder();encoder.outputFormatting=[.prettyPrinted,.sortedKeys];try encoder.encode(Saved(name:current,bands:bands,preamp:preamp)).write(to:url,options:.atomic);notice="Profile exported"}catch{notice=error.localizedDescription}
     }
+}
+// Synthetic model path; no live tap/HID interaction or preference writes.
+func profileResponsivenessCheck()->Bool{
+    let m=Model(preview:true)
+    m.device="MacBook Air Speakers"
+    m.outputs=[AudioOutput(id:1,uid:"fixture",name:m.device,transport:"Built-in",rate:48000,isDefault:true)]
+    guard m.airM2Available else{return true}
+    var times=[Double]();times.reserveCapacity(300)
+    for i in 0..<300{
+        let p=airM2Profiles[i%airM2Profiles.count]
+        let begin=CFAbsoluteTimeGetCurrent();m.selectAirProfile(p.name)
+        times.append((CFAbsoluteTimeGetCurrent()-begin)*1e6)
+        if m.current != p.name || m.bands.count != 10{return false}
+    }
+    m.selectAirProfile("EQ Check · Mid Cut")
+    guard m.bands.contains(where:{$0.frequency==1000 && $0.gain == -6}) else{return false}
+    times.sort()
+    print(String(format:"Profile selection: 300 synthetic changes, p50 %.1f µs / p95 %.1f µs",times[150],times[285]))
+    return true
 }
 final class AppDelegate:NSObject,NSApplicationDelegate{func applicationWillTerminate(_ notification:Notification){tonal_stop()}}
 @main struct TonalApp: App {
@@ -376,7 +471,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate{func applicationWillTermi
         print("Output inventory: \(outputs.map{$0.name}.joined(separator:", "))")
         print("Invalid ID rejected: \(bad), stale UID rejected: \(stale), current output no-op: \(same), output unchanged: \(unchanged)")
         exit(bad && stale && same && unchanged ? 0:1)
-    };if CommandLine.arguments.contains("--dawn-read"){let ok=dawn_read();print(ok ? String(cString:dawn_snapshot()):String(cString:dac_error()));exit(ok ? 0:1)};if CommandLine.arguments.contains("--dac-inventory"){print(String(cString:dac_inventory()));exit(0)};if CommandLine.arguments.contains("--ui-check"){exit(runUIChecks() ? 0:1)};if CommandLine.arguments.contains("--selftest"){let eq=tonal_selftest(), dac=dac_selftest();let factory=factoryVoicingChecks();let mac=airProfileChecks();let ok=eq && dac && factory && mac;print("DSP numeric tests: \(eq ? "pass" : "fail") · DAC protocol tests: \(dac ? "pass" : "fail")");exit(ok ? 0:1)}}
+    };if CommandLine.arguments.contains("--dawn-read"){let ok=dawn_read();print(ok ? String(cString:dawn_snapshot()):String(cString:dac_error()));exit(ok ? 0:1)};if CommandLine.arguments.contains("--dac-inventory"){print(String(cString:dac_inventory()));exit(0)};if CommandLine.arguments.contains("--ui-check"){exit(runUIChecks() ? 0:1)};if CommandLine.arguments.contains("--selftest"){let eq=tonal_selftest(), dac=dac_selftest();let factory=factoryVoicingChecks();let mac=airProfileChecks();let transport=tonal_transport_selftest(),enhance=tonal_speaker_enhance_selftest();let responsiveness=profileResponsivenessCheck();let ok=eq && dac && factory && mac && transport && enhance && responsiveness;print("DSP numeric tests: \(eq ? "pass" : "fail") · DAC protocol tests: \(dac ? "pass" : "fail")");exit(ok ? 0:1)}}
     var body:some Scene{
       WindowGroup("Tonal"){TonalRoot(m:model).preferredColorScheme(model.appearance == "Light" ? .light : model.appearance == "Dark" ? .dark : nil)}
       .defaultSize(width:1280,height:780)

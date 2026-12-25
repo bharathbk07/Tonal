@@ -2,9 +2,9 @@
 
 Native SwiftUI and Core Audio app for Apple Silicon. Tune the sound from the current macOS output, or directly control the five filters on a supported EW300 DSP or eight peak filters on a supported Dawn Pro 2.
 
-**v0.9.2** · Built and user-tested on MacBook Air M2 (Mac14,2). macOS 14.2+ APIs are required; other devices and all versions in that range are not comprehensively tested.
+**v0.9.4** · Built and user-tested on MacBook Air M2 (Mac14,2). macOS 14.2+ APIs are required; other devices and all versions in that range are not comprehensively tested.
 
-[Build & install](docs/BUILD.md) · [Architecture](docs/ARCHITECTURE.md) · [Hardware](docs/HARDWARE.md) · [Tests](docs/TESTING.md) · [Acknowledgements](#acknowledgements)
+[Release notes](docs/RELEASE_v0.9.4.md) · [Build & install](docs/BUILD.md) · [Architecture](docs/ARCHITECTURE.md) · [Hardware](docs/HARDWARE.md) · [Tests](docs/TESTING.md) · [Acknowledgements](#acknowledgements)
 
 ## App gallery
 
@@ -27,6 +27,11 @@ Native SwiftUI and Core Audio app for Apple Silicon. Tune the sound from the cur
 
 ![System EQ compact](docs/images/system-compact.png)
 
+**Profiles — light and dark**
+
+![Profiles light](docs/images/profiles-light.png)
+![Profiles dark](docs/images/profiles-dark.png)
+
 Native offscreen renders from the actual application using illustrative state and synthetic readback. These are not physical device screenshots. Wide windows show a profile inspector; smaller windows use a drawer, collapsed navigation and scrollable controls.
 
 ## Features
@@ -35,10 +40,10 @@ Native offscreen renders from the actual application using illustrative state an
 |---|---|
 | Ten peak filters, frequency/gain/Q editing, draggable graph | EW300 five-band or Dawn Pro 2 eight-band peak filters, draft versus readback |
 | 19 factory profiles with speaker and headphone variants | 19 bounded EW300 hardware presets |
-| Nine dedicated MacBook Air M2 speaker presets | Exact EW300 and Dawn Pro 2 identity and firmware guards |
+| Eleven MacBook Air M2 profiles, including Apple Gentle and EQ Check | Exact EW300 and Dawn Pro 2 identity and firmware guards |
 | Local profiles and JSON import/export | Local saved EW300 profiles; Dawn safe draft |
-| Original comparison, optional attenuation-only K-weighted energy matching | Explicit reversible test, apply and exact verification |
-| Unity Flat path, preamp, stereo-linked sample-peak protection | Original and pending recovery snapshots; Dawn attenuation-only pre-gain |
+| True Apple-native comparison on Mac14,2 speakers; optional legacy-route dry/wet matching on other outputs | Explicit reversible test, apply and exact verification |
+| Unity Flat path, explicit attenuation-only preamp, stereo-linked reactive sample-peak protection | Original and pending recovery snapshots; Dawn attenuation-only pre-gain |
 | Relative rendered bass/mid/treble diagnostics | USB DAC discovery; unsupported devices are discovery-only |
 
 ## How to use
@@ -53,17 +58,21 @@ cd macos
 open build/Tonal.app
 ```
 
-Copy the resulting locally ad-hoc signed app to Applications via Finder for Apps/Spotlight discovery. No notarized public binary or signing key is bundled. [Build guide](docs/BUILD.md).
+Copy the resulting locally ad-hoc signed app to Applications via Finder for Apps/Spotlight discovery. Remove or archive other launchable Tonal bundles, including older build and backup copies, before opening the installed app. No notarized public binary or signing key is bundled. [Build guide](docs/BUILD.md).
 
 ### 2. System EQ
 
 1. Select a compatible output directly under **Sound Output** in Tonal’s sidebar, compact Output menu, or menu bar. The current output is marked. Switching stops system EQ; re-enable it explicitly.
 2. Open System EQ, select or edit a profile. Flat with zero preamp leaves finite samples unchanged after startup.
 3. At a low listening volume, pause playback and click Enable EQ. Allow system-audio capture if macOS requests permission.
-4. Resume playback yourself. Compare original toggles dry and processed sound, using optional attenuation-only level matching. Stop EQ removes the tap and restores normal routing.
+4. Resume playback yourself. On the Mac14,2 built-in speakers, Compare original releases the process tap and returns to direct native playback; Hear EQ reinitializes the single-clock route. Level matching is disabled on this route to preserve native volume. Other stereo routes keep the earlier dry/wet comparison. Stop EQ releases the tap and restores normal routing.
 5. Inspect Signal path and Diagnostics → Tonal change for software render metrics. These are relative energy measurements, not physical acoustic measurements.
 
-General profiles adapt to speaker or headphone output. The Air M2 group appears only with matching built-in speaker output on Mac14,2: Natural, Studio, Full, Dialogue, Music, Cinema, Acoustic, Night, and Focus. The [Apple four-speaker specifications](https://support.apple.com/en-us/111867) inform the use case; they are model-informed tonal suggestions, not measured correction or spatial DSP.
+General profiles adapt to speaker or headphone output. The M2 group appears only with matching Mac14,2 built-in speaker output and includes Apple Gentle, Natural, Studio, Full, Dialogue, Music, Cinema, Acoustic, Night, Focus and **EQ Check · Mid Cut**. Apple Gentle is an exploratory cut-only profile; EQ Check is deliberately obvious and intended only for diagnosis, not everyday listening. The [Apple four-speaker specifications](https://support.apple.com/en-us/111867) inform the use case; these are not acoustically measured corrections or an implementation of Apple Spatial Audio.
+
+On this speaker path the effective per-band limits are −8 to +1.5 dB, Q 0.3–3, total positive boost ≤+2 dB and no positive gain on bands centered below 120 Hz. In v0.9.4 the engine uses no unconditional fixed EQ headroom cut, so ordinary-level boosts do not automatically lower the entire mix. Peak-linked reduction is applied only when sample peaks would exceed full scale. The separate explicit preamp remains attenuation-only. Some targeted cuts naturally lower energy in their frequency range; audio fidelity is not guaranteed by loudness alone.
+
+On first use the M2-specific selection is stored separately from earlier per-device preferences. All profiles are local; custom device profiles and trial selections are never included in the public source. Built-in speaker controls return to native if critical route/format or transport faults occur.
 
 ### 3. Direct USB DAC — SIMGOT EW300 DSP
 
@@ -86,9 +95,11 @@ Dawn Pro 2 is a USB output DAC, not an accelerator for built-in Mac speakers. Th
 
 ## Current verification
 
-DSP and protocol tests passed; 38 general preset variants and nine M2 profiles passed numeric checks. Nine native layouts rendered. In-memory Flat render preserved 64/64 test samples bit-for-bit; ordinary-level boost, sample-peak protection and stereo ratio were validated numerically. Physical Dawn Pro 2 firmware 1.5 Custom EQ detection, eight-filter read, reversible attenuation write, readback and exact restoration passed. Mac EW300 read-only communication passed. Independent Dawn pre-gain writes, arbitrary curve application, reconnection persistence, acoustic calibration and broad device compatibility remain unverified.
+**Passed in v0.9.4:** numerical DSP and protocol regression, 38 general preset variants, eleven M2 profiles, exact stereo Float32 reference output, jitter/fault and planar/interleaved layout tests, synthetic responsive profile selection and eleven offscreen layouts. A 30-minute *simulated* 48 kHz transport test preserved 86.4 million stereo frames. The duplex callback produced the expected −6 dB diagnostic cut and +1.5 dB ordinary-level boost without automatic broadband reduction; stereo-linked sample peak protection acted near full scale.
 
-Compatible stereo Float32 routing and matching sample rates are required. Exclusive outputs, protected audio restrictions, Bluetooth timing and unusual formats may limit operation. Tonal stops when the route changes or no tap buffers arrive. No network transmission or recording files. Short-window K-weighted comparison and sample-peak protection are approximate, not integrated LUFS or true-peak metering; not a hearing-safety guarantee.
+**Physical evidence:** a bounded 15-second M2 flat reference session processed 719,872 stereo frames with equal capture/render counts and no detected faults or clock discontinuities; the listener said flat playback sounded the same as native. The user subsequently confirmed audible changes with the installed v0.9.4. In v0.9.2, real Dawn Pro 2 firmware 1.5 mode detection, eight-filter read, reversible attenuation write, readback and exact restoration passed. Mac EW300 read-only communication passed.
+
+**Not established:** universal output compatibility, persistent hardware settings after reconnect, arbitrary hardware writes, measured acoustic response, support for all spatial/multichannel content, long-run physical single-clock stability, or superior subjective sound. The engine does not access Apple private speaker calibration or modify speaker protection. System EQ requires supported stereo Float32 PCM and compatible sample rates. Peak protection is sample-peak, not standards-compliant true-peak measurement or a hearing-safety guarantee. [Testing and benchmark details](docs/TESTING.md).
 
 ## Acknowledgements
 

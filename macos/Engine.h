@@ -21,8 +21,28 @@ double tonal_input_peak(void);
 double tonal_delta_peak(void);
 uint64_t tonal_rendered_frames(void);
 bool tonal_selftest(void);
+bool tonal_transport_selftest(void);
+bool tonal_speaker_enhance_selftest(void);
+bool tonal_apple_speaker_eligible(void);
+bool tonal_is_single_clock(void);
+bool tonal_is_native_comparison(void);
+void tonal_bound_speaker_profile(double *v);
+bool tonal_start_reference(void);
+bool tonal_start_duplex_reference(void);
+bool tonal_service_transport(void);
+bool tonal_reference_preflight(void);
+bool tonal_native_reference(void);
+bool tonal_transport_faulted(void);
+typedef struct TonalTransportStats {
+ uint32_t fault;
+ bool primed,reference,singleClock;
+ uint64_t captured,rendered,captureCalls,renderCalls,startupSilence,missingFrames,rejectedFrames,overflowEvents,starvationEvents,backlogEvents,formatEvents,captureClockJumps,renderClockJumps,maxQueue,minQueue,prefill,backlogLimit,lastCaptureHostTime,lastRenderHostTime;
+ double sampleRate;
+} TonalTransportStats;
+TonalTransportStats tonal_transport_stats(void);
 
 void tonal_set_profile(const double *values,double preampdB);
+void tonal_set_speaker_profile(const double *values,double preampdB);
 void tonal_set_match(bool enabled);
 double tonal_headroom(void);
 double tonal_reference_attenuation(void);

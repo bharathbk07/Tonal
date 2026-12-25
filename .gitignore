@@ -29,3 +29,9 @@ keystore.properties
 macos/backup-*/
 macos/*-public-source.zip
 macos/*-private*
+
+# Local experimental labs and device/session state
+macos/research/
+*.app.archived/
+*.app.rollback/
+macos/*profile-library-before*.json

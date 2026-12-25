@@ -13,7 +13,7 @@ Tonal combines direct tuning of compatible SIMGOT EW300 DSP and MOONDROP Dawn Pr
 | Platform | Version | Main features | Documentation |
 |---|---|---|---|
 | Android | v0.5 | Direct five-band EW300 DSP hardware equalizer | [Android README](ANDROID.md) |
-| macOS | v0.9.2 | Ten-band system EQ, five-band EW300 and eight-band Dawn Pro 2 hardware EQ, output switching | [macOS README](macos/README.md) |
+| macOS | v0.9.4 | Apple-first M2 speaker engine, responsive ten-band EQ, EW300 and Dawn Pro 2 hardware EQ | [macOS README](macos/README.md) · [Release notes](macos/docs/RELEASE_v0.9.4.md) |
 
 ### macOS
 
@@ -31,11 +31,11 @@ Approved Android UI design previews, not live screenshots. [Android gallery](AND
 
 ## Features
 
-- **System EQ (macOS):** ten interactive parametric filters, local profiles, level-matched original comparison, stereo-linked peak protection, transparent Flat mode, and real-time signal-path metrics.
+- **System EQ (macOS):** ten interactive parametric filters, local profiles, transparent Flat mode, and stereo-linked sample-peak protection. On the 13-inch M2 MacBook Air built-in speakers, the engine uses a single clock and no separate application replay queue; Compare original returns to direct macOS playback.
 - **Hardware EQ (both):** five filters on the supported EW300 DSP, explicit apply, exact readback, reversible validation and recovery backups.
 - **Dawn Pro 2 (macOS):** eight hardware peak filters, attenuation-only pre-gain, actual Custom EQ mode detection, Test & apply and local recovery.
 - **Output selection (macOS):** switch connected media outputs from the sidebar, compact view or menu bar.
-- **Profiles:** 19 macOS software presets with speaker/headphone variants plus nine MacBook Air M2 speaker presets; 19 bounded EW300 hardware presets on both platforms.
+- **Profiles:** 19 macOS software presets with speaker/headphone variants plus eleven MacBook Air M2 speaker profiles (including an explicit diagnostic profile); 19 bounded EW300 hardware presets on both platforms.
 - **Design:** native light/dark/system themes, custom glyphs, device artwork, responsive macOS layouts.
 - **Privacy:** local processing and preferences; no accounts, analytics, recording files or backend. macOS needs system-audio permission for software EQ and does not use the microphone.
 
@@ -58,7 +58,7 @@ cd macos
 open build/Tonal.app
 ```
 
-Copy the locally signed app to Applications in Finder for Apps/Spotlight discovery. No notarized binary is bundled. [macOS build and installation](macos/docs/BUILD.md).
+Copy the locally signed app to Applications in Finder for Apps/Spotlight discovery. Keep only one launchable Tonal bundle; unregister/archive obsolete build and backup copies to avoid launching the wrong version. No notarized binary is bundled. [macOS build and installation](macos/docs/BUILD.md).
 
 ## Repository layout
 
@@ -70,18 +70,18 @@ Copy the locally signed app to Applications in Finder for Apps/Spotlight discove
 
 ## Compatibility, safety and status
 
-Android requires Android 8+ and USB host support. Hardware controls require the exact supported EW300 DSP identity or, on macOS only, the Dawn Pro 2 firmware and HID identity. Discovering another USB DAC does not imply hardware EQ support. macOS targets Apple Silicon and stereo Core Audio routes with matching sample rates, and was built on an M2 Mac. Other systems and outputs need validation.
+Android requires Android 8+ and USB host support. Hardware controls require the exact supported EW300 DSP identity or, on macOS only, the Dawn Pro 2 firmware and HID identity. Discovering another USB DAC does not imply hardware EQ support. macOS targets Apple Silicon and stereo Core Audio routes with matching sample rates, and was built on a 13-inch M2 MacBook Air (Mac14,2). The new single-clock speaker path is restricted to that model and validated built-in output; other compatible stereo outputs retain the earlier separate capture/output path. Other systems and outputs need validation.
 
 **Pause playback and remove IEMs before hardware writes or tests. Keep the cable connected until exact verification is complete.** Tonal is experimental; its limits and graphs are not measured acoustic response or guaranteed hearing protection.
 
-Android software tests passed and earlier physical EW300 read/write/restore worked. On a MacBook Air M2, macOS DSP, hardware protocol and nine native layout checks passed. Physical Dawn Pro 2 firmware 1.5 read, real reversible attenuation write, exact readback and exact original restoration passed with Custom EQ active. Mac EW300 writes, Dawn pre-gain writes independently, reconnect persistence, acoustic improvement and comprehensive output compatibility remain unverified.
+Android software tests passed and earlier physical EW300 read/write/restore worked. On the 13-inch M2 MacBook Air, macOS v0.9.4 DSP, transport, hardware protocol, profile-switch and eleven native layout checks passed. A 15-second flat single-clock trial processed 719,872 stereo frames with equal input/output frame counts and no detected faults; the listener reported it sounded the same as native. The user later confirmed the v0.9.4 EQ difference was audible. Physical Dawn Pro 2 firmware 1.5 reversible attenuation write, readback and exact restoration previously passed in v0.9.2. Mac EW300 writes, independent Dawn pre-gain writes, reconnect persistence, broad output compatibility, acoustic calibration and subjective superiority over Apple’s own sound are not established.
 
 ## Documentation
 
 - [Android features and usage](ANDROID.md) · [Architecture](docs/ARCHITECTURE.md) · [Testing](docs/TESTING.md)
 - [macOS features and usage](macos/README.md) · [Architecture](macos/docs/ARCHITECTURE.md) · [Build](macos/docs/BUILD.md) · [Testing](macos/docs/TESTING.md)
 - [Shared hardware protocol](docs/HARDWARE_PROTOCOL.md) · [macOS hardware adapter](macos/docs/HARDWARE.md)
-- [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
+- [Changelog](CHANGELOG.md) · [macOS v0.9.4 release notes](macos/docs/RELEASE_v0.9.4.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
 
 ## Acknowledgements
 

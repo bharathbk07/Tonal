@@ -104,7 +104,7 @@ extension View{
           .overlay(RoundedRectangle(cornerRadius:12).stroke(filled ? Color.clear:t.line,lineWidth:0.8))
     }
 }
-struct StudioGraph:View{
+struct StudioGraph:View,Equatable{
     let t:StudioTheme
     let bands:[Band],reference:[Band]
     let selected:Int
@@ -117,12 +117,27 @@ struct StudioGraph:View{
     let dragEnd:()->Void
     private var topGain:Double{hardware ? 3:6}
     private var high:Double{dawn ? 20000:hardware ? 12000:20000}
-    func magnitude(_ f:Double,_ list:[Band])->Double{
+    static func ==(a:StudioGraph,b:StudioGraph)->Bool{
+        a.t.dark==b.t.dark && a.bands==b.bands && a.reference==b.reference && a.selected==b.selected &&
+        a.hardware==b.hardware && a.rate==b.rate && a.editable==b.editable && a.dawn==b.dawn
+    }
+    private struct CurveSection {let a:Double,alpha:Double,co:Double}
+    private func sections(_ list:[Band])->[CurveSection]{
+        let sr=dawn ? 96000:hardware ? 48000:max(32000,rate)
+        return list.compactMap{b in
+            if abs(b.gain)<1e-12{return nil}
+            let w0=2*Double.pi*min(b.frequency,sr*0.45)/sr
+            return CurveSection(a:pow(10,b.gain/40),alpha:sin(w0)/(2*max(0.2,b.q)),co:cos(w0))
+        }
+    }
+    private func magnitude(_ f:Double,_ list:[CurveSection])->Double{
+        if list.isEmpty{return 0}
         let sr=dawn ? 96000:hardware ? 48000:max(32000,rate),w=2*Double.pi*f/sr
+        let cw=cos(w),sw=sin(w),c2=2*cw*cw-1,s2=2*sw*cw
         return list.reduce(0.0){total,b in
-            let a=pow(10,b.gain/40),w0=2*Double.pi*min(b.frequency,sr*0.45)/sr,alpha=sin(w0)/(2*max(0.2,b.q)),co=cos(w0)
-            let nr=1+alpha*a-2*co*cos(w)+(1-alpha*a)*cos(2*w),ni=2*co*sin(w)-(1-alpha*a)*sin(2*w)
-            let dr=1+alpha/a-2*co*cos(w)+(1-alpha/a)*cos(2*w),di=2*co*sin(w)-(1-alpha/a)*sin(2*w)
+            let a=b.a,alpha=b.alpha,co=b.co
+            let nr=1+alpha*a-2*co*cw+(1-alpha*a)*c2,ni=2*co*sw-(1-alpha*a)*s2
+            let dr=1+alpha/a-2*co*cw+(1-alpha/a)*c2,di=2*co*sw-(1-alpha/a)*s2
             return total+10*log10(max(1e-12,(nr*nr+ni*ni)/max(1e-12,dr*dr+di*di)))
         }
     }
@@ -146,7 +161,10 @@ struct StudioGraph:View{
                     if width>430 || ![50,200,2000,10000].contains(f){ctx.draw(Text(label).font(.system(size:10)).foregroundColor(t.muted),at:CGPoint(x:x,y:top+height+13))}
                 }
                 func lineFor(_ list:[Band])->Path{
-                    var p=Path();for i in 0...230{let f=20*pow(high/20,Double(i)/230),point=CGPoint(x:fx(f),y:fy(magnitude(f,list)));if i==0{p.move(to:point)}else{p.addLine(to:point)}};return p
+                    let coeff=sections(list)
+                    var p=Path()
+                    if coeff.isEmpty{p.move(to:CGPoint(x:left,y:fy(0)));p.addLine(to:CGPoint(x:left+width,y:fy(0)));return p}
+                    for i in 0...230{let f=20*pow(high/20,Double(i)/230),point=CGPoint(x:fx(f),y:fy(magnitude(f,coeff)));if i==0{p.move(to:point)}else{p.addLine(to:point)}};return p
                 }
                 if !bands.isEmpty{
                     let curve=lineFor(bands);var area=curve;area.addLine(to:CGPoint(x:left+width,y:fy(0)));area.addLine(to:CGPoint(x:left,y:fy(0)));area.closeSubpath()
@@ -204,6 +222,7 @@ struct BandControls:View{
     var reset:(()->Void)?=nil
     var enabled=true
     var dawn=false
+    var speaker=false
     var body:some View{
         VStack(alignment:.leading,spacing:13){
             HStack{Text("Band \(band.id+1)").font(.system(size:18,weight:.light));Spacer();Text("Peak filter").font(.system(size:11)).foregroundStyle(t.muted)}
@@ -230,8 +249,8 @@ struct BandControls:View{
         }
     }
     var frequency:some View{StudioSlider(t:t,name:"Frequency",value:String(format:"%.0f Hz",band.frequency),binding:Binding(get:{log10(max(20,band.frequency))},set:{edit(0,pow(10,$0))}),range:log10(20.0)...log10(hardware && !dawn ? 12000:20000))}
-    var gain:some View{StudioSlider(t:t,name:"Gain",value:String(format:"%+0.1f dB",band.gain),binding:Binding(get:{max(-12,min(hardware ? 3:6,band.gain))},set:{edit(1,$0)}),range:(-12.0)...(hardware ? 3.0:6.0))}
-    var quality:some View{StudioSlider(t:t,name:"Q",value:String(format:"%.2f",band.q),binding:Binding(get:{max(dawn ? 0.25:0.2,min(hardware ? 5:8,band.q))},set:{edit(2,$0)}),range:(dawn ? 0.25:0.2)...(hardware ? 5.0:8.0))}
+    var gain:some View{StudioSlider(t:t,name:"Gain",value:String(format:"%+0.1f dB",band.gain),binding:Binding(get:{max(speaker ? -8:-12,min(speaker ? 1.5:hardware ? 3:6,band.gain))},set:{edit(1,$0)}),range:(speaker ? -8.0:-12.0)...(speaker ? 1.5:hardware ? 3.0:6.0))}
+    var quality:some View{StudioSlider(t:t,name:"Q",value:String(format:"%.2f",band.q),binding:Binding(get:{max(speaker ? 0.3:dawn ? 0.25:0.2,min(speaker ? 3:hardware ? 5:8,band.q))},set:{edit(2,$0)}),range:(speaker ? 0.3:dawn ? 0.25:0.2)...(speaker ? 3.0:hardware ? 5.0:8.0))}
 }
 func dbText(_ v:Double)->String{v>0.00001 ? String(format:"%.0f dBFS",20*log10(v)):"—"}
 struct StudioMeter:View{
@@ -284,7 +303,7 @@ struct HeadroomCard:View{
     var body:some View{
         VStack(alignment:.leading,spacing:11){
             HStack{Text("Headroom").font(.system(size:16));Spacer();if compact{Text(String(format:"−%.1f dB",m.headroom)).foregroundStyle(t.accent).monospacedDigit()}}
-            StudioSlider(t:t,name:"Preamp",value:String(format:"%.1f dB",m.preamp),binding:Binding(get:{m.preamp},set:{m.preamp=$0;m.sync();m.persistDevice()}),range:-24...0)
+            StudioSlider(t:t,name:"Preamp",value:String(format:"%.1f dB",m.preamp),binding:Binding(get:{m.preamp},set:{m.setPreamp($0)}),range:-24...0)
             HStack{Text(m.active ? "Live peak protection":"Potential peak headroom").foregroundStyle(t.muted);Spacer();Text(String(format:"−%.1f dB",m.headroom)).foregroundStyle(t.accent).monospacedDigit()}.font(.system(size:11))
             Toggle("Level-matched comparison",isOn:Binding(get:{m.match},set:{m.match=$0;tonal_set_match($0)})).toggleStyle(.checkbox).tint(t.accent).font(.system(size:11)).foregroundStyle(t.muted)
             if m.bypass && m.match && m.active{Text(String(format:"Original attenuation: −%.1f dB",m.referenceCut)).font(.system(size:10)).foregroundStyle(t.muted)}
@@ -301,7 +320,7 @@ struct CompactHeadroom:View{
                 VStack(alignment:.leading,spacing:7){HStack{summary;Spacer();StudioButton(t:t,label:m.showMore ? "Less":"More",icon:"chevron",compact:true){m.showMore.toggle()}};matched}
             }
             if m.showMore{
-                StudioSlider(t:t,name:"Preamp",value:String(format:"%.1f dB",m.preamp),binding:Binding(get:{m.preamp},set:{m.preamp=$0;m.sync();m.persistDevice()}),range:-24...0)
+                StudioSlider(t:t,name:"Preamp",value:String(format:"%.1f dB",m.preamp),binding:Binding(get:{m.preamp},set:{m.setPreamp($0)}),range:-24...0)
                 if m.bypass && m.match && m.active{Text(String(format:"Original attenuation: −%.1f dB",m.referenceCut)).font(.system(size:10)).foregroundStyle(t.muted)}
             }
         }.studioCard(t,filled:true)
@@ -368,18 +387,30 @@ struct StudioNavigation:View{
         }.padding(compact ? 9:15).frame(width:width).frame(maxHeight:.infinity,alignment:.top).background(t.nav).foregroundStyle(t.ink)
     }
 }
-struct ProfileInspector:View{
-    @ObservedObject var m:Model
-    @ObservedObject var d:DACModel
+struct ProfileInspector:View,Equatable{
+    let m:Model
+    let d:DACModel
     let t:StudioTheme
     let hardware:Bool
-    var includeHeadroom=true
-    var search:Binding<String>{hardware ? $d.profileSearch:$m.search}
-    var tab:Binding<Int>{hardware ? $d.profileTab:$m.profileTab}
-    var name:Binding<String>{hardware ? $d.name:$m.profileName}
-    var selected:String{hardware ? d.profile:m.current}
-    var saved:[Saved]{hardware ? d.saved:m.saved}
-    var usable:Bool{!hardware || (d.snapshot?.eligible==true && d.snapshot?.pending==false && !d.busy)}
+    let includeHeadroom:Bool
+    private struct ProfileIdentity:Equatable {
+        let selected,search,name,notice:String;let tab:Int;let saved:[Saved]
+        let usable,valid,m2:Bool
+    }
+    private let identity:ProfileIdentity
+    init(m:Model,d:DACModel,t:StudioTheme,hardware:Bool,includeHeadroom:Bool=true){
+        self.m=m;self.d=d;self.t=t;self.hardware=hardware;self.includeHeadroom=includeHeadroom
+        identity=ProfileIdentity(selected:hardware ? d.profile:m.current,search:hardware ? d.profileSearch:m.search,name:hardware ? d.name:m.profileName,notice:hardware ? "":m.notice,tab:hardware ? d.profileTab:m.profileTab,saved:hardware ? d.saved:m.saved,usable:!hardware || (d.snapshot?.eligible==true && d.snapshot?.pending==false && !d.busy),valid:!hardware || d.valid,m2:!hardware && m.airM2Available)
+    }
+    static func ==(a:ProfileInspector,b:ProfileInspector)->Bool{
+        a.m===b.m && a.d===b.d && a.t.dark==b.t.dark && a.hardware==b.hardware && a.includeHeadroom==b.includeHeadroom && a.identity==b.identity
+    }
+    var search:Binding<String>{Binding(get:{hardware ? d.profileSearch:m.search},set:{if hardware{d.profileSearch=$0}else{m.search=$0}})}
+    var tab:Binding<Int>{Binding(get:{hardware ? d.profileTab:m.profileTab},set:{if hardware{d.profileTab=$0}else{m.profileTab=$0}})}
+    var name:Binding<String>{Binding(get:{hardware ? d.name:m.profileName},set:{if hardware{d.name=$0}else{m.profileName=$0}})}
+    var selected:String{identity.selected}
+    var saved:[Saved]{identity.saved}
+    var usable:Bool{identity.usable}
     var names:[String]{
         let all=hardware ? hardwareProfiles.map{$0.0}:presets.map{$0.0}
         let filtered=tab.wrappedValue==0 ? Array(all.prefix(10)):Array(all.dropFirst(10))
@@ -407,7 +438,7 @@ struct ProfileInspector:View{
                 }
             }
             ScrollView{
-                VStack(alignment:.leading,spacing:2){
+                LazyVStack(alignment:.leading,spacing:2){
                     if tab.wrappedValue==2{
                         let list=saved.filter{search.wrappedValue.isEmpty || $0.name.localizedCaseInsensitiveContains(search.wrappedValue)}
                         if list.isEmpty{Text("No saved profiles yet").font(.system(size:12)).foregroundStyle(t.muted).padding(.vertical,15)}
@@ -465,7 +496,7 @@ struct HardwareInspector:View{
             if d.connected,let url=Bundle.main.url(forResource:"device_art",withExtension:"png"),let image=NSImage(contentsOf:url){
                 Image(nsImage:image).resizable().scaledToFit().frame(maxWidth:.infinity,maxHeight:145).padding(9).background(t.panel,in:RoundedRectangle(cornerRadius:12)).accessibilityLabel("Illustrative EW300 DSP artwork")
             }
-            ProfileInspector(m:m,d:d,t:t,hardware:true)
+            ProfileInspector(m:m,d:d,t:t,hardware:true).equatable()
             Rectangle().fill(t.line).frame(height:0.7)
             Text("Hardware safety").font(.system(size:17,weight:.light))
             ForEach(Array([("pulse","Diagnostics","Device identity · readback"),("restore","Backup & recovery","Original · interrupted write"),("shield","Safe bounds","20–12k Hz · +3 dB total")].enumerated()),id:\.offset){_,x in
@@ -493,12 +524,12 @@ struct SystemWorkspace:View{
                         StudioButton(t:t,label:m.bypass ? "Hear EQ":"Compare original",icon:"eye",primary:m.bypass,compact:true){m.bypass.toggle();tonal_set_bypass(m.bypass)}.disabled(!m.active)
                     }
                     StudioGraph(t:t,bands:m.bands,reference:m.bands.map{Band(id:$0.id,frequency:$0.frequency,gain:0,q:$0.q)},selected:m.selected,hardware:false,rate:m.rate>0 ? m.rate:48000,choose:{m.selected=$0},move:{i,f,g in
-                        if m.dragBand==nil{m.dragBand=i};m.selected=m.dragBand ?? i;m.edit("frequency",f);m.edit("gain",max(-12,min(6,g)))
-                    },dragEnd:{m.dragBand=nil}).frame(height:graphHeight)
+                        if m.dragBand==nil{m.dragBand=i};let index=m.dragBand ?? i;if m.selected != index{m.selected=index};m.editGraph(index,f,max(-12,min(6,g)))
+                    },dragEnd:{m.dragBand=nil;m.persistDevice()}).equatable().frame(height:graphHeight)
                     Text("Drag a filter · nominal response, not measured acoustics").font(.system(size:10)).foregroundStyle(t.muted)
                 }.studioCard(t)
                 if m.bands.indices.contains(m.selected){
-                    BandControls(t:t,band:m.bands[m.selected],count:10,hardware:false,choose:{m.selected=$0},edit:{field,v in m.edit(field==0 ? "frequency":field==1 ? "gain":"q",v)},reset:{m.preset("Flat",presets[0].1)})
+                    BandControls(t:t,band:m.bands[m.selected],count:10,hardware:false,choose:{m.selected=$0},edit:{field,v in m.edit(field==0 ? "frequency":field==1 ? "gain":"q",v)},reset:{m.preset("Flat",presets[0].1)},speaker:m.airM2Available)
                 }
                 if wide{SignalCard(m:m,t:t)}
                 else if compact{
@@ -720,13 +751,13 @@ struct TonalRoot:View{
         }message:{Text("Pause playback and set a low listening volume before enabling. macOS may request system audio permission. No audio is recorded or stored.")}
 
                 case 1:HardwareWorkspace(m:m,d:dac,t:t,wide:wide,graphHeight:gh).frame(maxWidth:.infinity)
-                case 2:ScrollView{VStack(alignment:.leading,spacing:15){HStack{Text(m.lastMode==1 ? "Hardware profiles":"Sound profiles").font(.system(size:29,weight:.light));Spacer();StudioButton(t:t,label:"Back to tuning",icon:"chevron"){m.navigate(m.lastMode)}};ProfileInspector(m:m,d:dac,t:t,hardware:m.lastMode==1)}.padding(24)}.frame(maxWidth:.infinity)
+                case 2:ScrollView{VStack(alignment:.leading,spacing:15){HStack{Text(m.lastMode==1 ? "Hardware profiles":"Sound profiles").font(.system(size:29,weight:.light));Spacer();StudioButton(t:t,label:"Back to tuning",icon:"chevron"){m.navigate(m.lastMode)}};ProfileInspector(m:m,d:dac,t:t,hardware:m.lastMode==1).equatable()}.padding(24)}.frame(maxWidth:.infinity)
                 default:DiagnosticsWorkspace(m:m,d:dac,t:t).frame(maxWidth:.infinity)
                 }
                 if wide && m.mode<2{
                     Rectangle().fill(t.line).frame(width:0.7)
                     ScrollView{
-                        if m.mode==0{ProfileInspector(m:m,d:dac,t:t,hardware:false).padding(18)}
+                        if m.mode==0{ProfileInspector(m:m,d:dac,t:t,hardware:false).equatable().padding(18)}
                         else if dac.connected || !dac.hasDawn{HardwareInspector(m:m,d:dac,t:t).padding(18)}
                         else{VStack(alignment:.leading,spacing:10){Text("Local hardware EQ").font(.system(size:18,weight:.light));Text("Dawn Pro 2 uses eight filters and a different protocol. Tonal’s five-band EW300 hardware profiles do not apply. System EQ remains available locally.").font(.system(size:12)).foregroundStyle(t.muted)}.padding(18)}
                     }.frame(width:292).background(t.bg)
@@ -739,7 +770,7 @@ struct TonalRoot:View{
         }message:{Text("Pause playback, remove the IEMs and keep the DAC connected. For the first Dawn Apply, Tonal runs a reversible test, restores the exact original, then applies only if the test passes. Recovery snapshots and readback remain local.")}
         .sheet(isPresented:$m.showProfiles){
             VStack(alignment:.leading,spacing:10){HStack{Text("Profiles").font(.system(size:20,weight:.light));Spacer();StudioButton(t:t,label:"Done",icon:"check"){m.showProfiles=false}}
-                ScrollView{if m.lastMode==1{HardwareInspector(m:m,d:dac,t:t)}else{ProfileInspector(m:m,d:dac,t:t,hardware:false)}}.frame(maxHeight:.infinity)
+                ScrollView{if m.lastMode==1{HardwareInspector(m:m,d:dac,t:t)}else{ProfileInspector(m:m,d:dac,t:t,hardware:false).equatable()}}.frame(maxHeight:.infinity)
             }.padding(20).frame(width:350,height:640).background(t.bg).foregroundStyle(t.ink).tint(t.accent)
         }
     }
@@ -757,9 +788,9 @@ struct TonalRoot:View{
     let cases:[(String,CGFloat,CGFloat,ColorScheme,Int)]=[
         ("system-light-wide",1360,780,.light,0),("system-dark-wide",1360,780,.dark,0),
         ("dac-light-wide",1360,780,.light,1),("dac-dark-wide",1360,780,.dark,1),
-        ("system-standard",1248,760,.dark,0),("system-compact",1024,640,.light,0),("system-short",800,500,.dark,0),("dawn-light-wide",1360,780,.light,1),("dawn-dark-compact",900,640,.dark,1)]
+        ("profiles-light",1024,640,.light,2),("profiles-dark",1024,640,.dark,2),("system-standard",1248,760,.dark,0),("system-compact",1024,640,.light,0),("system-short",800,500,.dark,0),("dawn-light-wide",1360,780,.light,1),("dawn-dark-compact",900,640,.dark,1)]
     for (name,w,h,look,mode) in cases{
-        m.mode=mode;m.lastMode=mode;m.active=(mode==0)
+        m.mode=mode;m.lastMode=mode==2 ? 0:mode;m.active=(mode==0 || mode==2)
         if name.hasPrefix("dawn-"){
             d.devices=[USBOutput(name:"DAWN PRO2",rate:48000,isDefault:false,supported:false,dawn:true)]
             d.snapshot=nil;d.draft=[];d.status="MOONDROP DAWN PRO2 detected • local EQ"

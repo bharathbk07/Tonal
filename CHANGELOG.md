@@ -1,5 +1,20 @@
 # Changelog
 
+## macOS v0.9.4 — 2026-12-26
+
+- Preserve ordinary-level gain on the M2 speaker path; react only to actual sample-peak overload instead of applying unconditional fixed EQ reduction.
+- Optimize EQ parameter submission, profile rendering, graph calculations and debounced preference writes; isolate profile list updates from meter changes.
+- More expressive bounded M2 tuning, an attenuation-only EQ Check preset, and prevention of selecting the private aggregate as output.
+- Verify audible EQ with the user, preserve the existing visual design and external DAC implementation.
+- [Full release notes, tests and limitations](macos/docs/RELEASE_v0.9.4.md).
+
+## macOS v0.9.3 — 2026-12-25
+
+- Introduce a single-clock private aggregate for MacBook Air M2 (Mac14,2) output-only built-in speakers, avoiding the separate app replay queue.
+- Native comparison releases interception; route, format and transport errors return to native audio.
+- Add Apple Gentle trial tuning; validate flat reference with equal input/output counts in a 15-second physical speaker test.
+- Retain legacy stereo output path for other compatible devices and unchanged USB DAC support.
+
 ## macOS v0.9.2 — 2026-12-24
 
 - Detect actual Dawn Pro 2 Custom EQ vs Normal bypass mode separately from stored slot.
@@ -63,4 +78,4 @@
 ## Android v0.1
 - Early device identification and USB HID proof-of-concept.
 
-Detailed historical changes and verification limitations are in [release history](docs/RELEASE_HISTORY.md).
+See [macOS v0.9.4 release notes](macos/docs/RELEASE_v0.9.4.md) and [Android release history](docs/RELEASE_HISTORY.md) for platform-specific details.
